@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><title>speed</title><body>
+<script>
+// Milliseconds per finished frame at 1920 × 1080: a moving backdrop behind a whole interface of 8 glass parts.
+// ?against=path/to/assets measures another copy of the library too, taking turns with this one, so that both meet the same conditions.
+// Other programs can only make a frame slower, so the figure is the fastest fifth of many short turns.
+const Q = new URLSearchParams(location.search), COPIES = [["", "../skills/glass-ui-design/assets"], ...(Q.get("against") ? [["other ", Q.get("against")]] : [])], libs = [];
+for (const [name, path] of COPIES) document.write(["glass.js", "backdrops.js", "glass3d.js"].map((f) => `<script src="${path}/${f}"><\/script>`).join("") + `<script>libs.push({ name: "${name}", G: GlassUI, B: Glass3D, times: {} })<\/script>`);
+</script>
+<script>
+const W = 1920, H = 1080, ROUNDS = 6, one = new Uint8Array(4), fast = (a) => a.sort((x, y) => x - y)[Math.floor(a.length / 5)];
+const time = (into, gl, draw) => { for (let i = 0; i < 9; i++) { const a = performance.now(); draw(i); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one); if (i > 2) into.push(performance.now() - a); } };
+window.ready = (async () => { try {
+  const back = [0, 1].map((i) => { const c = document.createElement("canvas"); c.width = W; c.height = H; BACKDROPS.silk(c.getContext("2d"), W, H, i + 1); return c; });
+  const page = [{ x: 560, y: 40, width: 800, height: 76, radius: 38 }, { x: 120, y: 220, width: 520, height: 340, radius: 36 }, { x: 700, y: 220, width: 520, height: 340, radius: 36 }, { x: 1280, y: 220, width: 520, height: 340, radius: 36 }, { x: 120, y: 640, width: 1100, height: 320, radius: 40 }, { x: 1300, y: 660, width: 220, height: 72, radius: 36 }, { x: 1300, y: 770, width: 220, height: 72, radius: 36 }, { x: 1600, y: 680, width: 160, height: 160, radius: 80 }];
+  for (const l of libs) { l.r = new l.G.Renderer(document.createElement("canvas"), { dpr: 1 }).resize(W, H); l.b = l.B.SHAPES.map((shape) => { const c = document.createElement("canvas"); c.width = c.height = 600; const b = new l.B(c, { shape, mode: "calm", background: back[0], fixedSize: true, dpr: 1, pointer: false }); b.render(0); return [shape, b]; }); }
+  for (let round = 0; round < ROUNDS; round++) for (const look of ["backdrop alone", ...Object.keys(libs[0].G.LOOKS)]) for (const l of libs) if (look === "backdrop alone" || l.G.LOOKS[look])
+    time(l.times[look] ||= [], l.r.gl, (i) => l.r.setBackground(back[i % 2], { fit: "fill" }).render(look === "backdrop alone" ? [] : page.map((s) => ({ shapes: [s], look }))));
+  for (let round = 0; round < ROUNDS; round++) for (const l of libs) for (const [shape, b] of l.b) time(l.times[`3D ${shape}, 600 px`] ||= [], b.gl, (i) => b.render(round + i / 60));
+  for (const l of libs) for (const [what, t] of Object.entries(l.times)) console.log(`SPEED ${l.name}${what} | ${fast(t).toFixed(1)} ms`);
+} catch (e) { console.log("EXC " + e.stack); } })();
+</script>

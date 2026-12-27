@@ -8,6 +8,7 @@
  *   body.render(1.5);                  // or one exact frame, for video
  *
  * shape: disc | pill | sphere | drop | lens      mode: calm | liquid | rainbow
+ * flowing: stream (poured from above) | melt (drips) | fill (a button filling up); speed, viscosity, fill
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) module.exports = factory();
@@ -15,7 +16,13 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
-  const SHAPES = ["disc", "pill", "sphere", "drop", "lens"];
+  const SHAPES = ["disc", "pill", "sphere", "drop", "lens", "stream", "melt", "fill"];
+  // moving glass is seen from its own angle; reach = half width and height of the traced area, in body sizes
+  const FLOWS = {
+    stream: { tilt: [-24, 10], sway: 0.25, reach: [0.8, 2] },
+    melt: { tilt: [-8, 14], sway: 0.35, reach: [0.72, 1.3] },
+    fill: { tilt: [-14, 10], sway: 0.35, reach: [0.72, 0.45] },
+  };
   const MODES = {
     calm:    { ior: 1.46, dispersion: 30, wave: 0 },
     liquid:  { ior: 1.42, dispersion: 45, wave: 1 },
@@ -33,6 +40,11 @@
     tint: "#9ec5ff",
     depth: 0.75,           // distance to the backdrop, in body sizes
     softbox: 1,            // strength of the studio lights
+    iridescence: 0,        // 0–100, colours of a thin film on the surface
+    film: 420,             // film thickness in nm, 50–1200: picks the colours
+    speed: 1,              // flowing shapes: 0 = frozen
+    viscosity: 55,         // flowing shapes: 0 = water, 100 = honey
+    fill: null,            // shape "fill": 0–1, or null to fill and empty by itself
     quality: 1,            // 2 = supersampled, for stills and video
     backdrop: true,        // false = transparent around the body
   };
@@ -40,47 +52,100 @@
   const VERT = `#version 300 es
   void main(){ vec2 p = vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position = vec4(p*2.-1., 0., 1.); }`;
 
-  const FRAG = `#version 300 es
+  // One small program per shape: compiles fast, and no pixel pays for shapes it does not show.
+  const frag = (shape, wave) => `#version 300 es
+  #define SHAPE ${shape}
+  #define WAVE ${wave}
   precision highp float;
   uniform sampler2D uTex;
   uniform vec2 uRes, uCentre;
   uniform vec4 uCover;                 // backdrop placement: offset, size (0–1 space)
   uniform mat3 uRot;                   // world to body
-  uniform float uScale, uTime, uWave, uIor, uDisp, uDepth, uSoft, uClear;
-  uniform vec3 uTint, uFill;
-  uniform int uShape, uQuality, uBackdrop, uHasTex;
+  uniform float uScale, uTime, uWave, uIor, uDisp, uDepth, uSoft, uClear, uIrid, uFilm;
+  uniform vec3 uTint, uFill, uFlow;    // flow: time, viscosity 0–1, level
+  uniform vec2 uReach;
+  uniform float uStep;
+  uniform int uQuality, uBackdrop, uHasTex;
   out vec4 o;
 
+  // everything below adds up light, not screen values
+  vec3 decode(vec3 c){ return mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(.04045, c)); }
+  vec3 encode(vec3 c){ c = clamp(c, 0., 1.); return mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c)); }
+  float fresnel(float c, float n){                                // share of light mirrored, exact, unpolarised
+    float t = sqrt(1. - (1. - c*c) / (n*n)), s = (c - n*t) / (c + n*t), p = (t - n*c) / (t + n*c);
+    return .5 * (s*s + p*p);
+  }
+  vec3 film(float c, float nm, float n){                          // the same with a thin coating, at 650, 532 and 450 nm (Airy)
+    const float f = 2.;
+    float s2 = 1. - c*c, cf = sqrt(1. - s2 / (f*f)), cg = sqrt(1. - s2 / (n*n));
+    vec3 k = cos(4. * 3.14159265 * f * nm * cf / vec3(650., 532., 450.));
+    vec2 a = vec2((c - f*cf) / (c + f*cf), (cf - f*c) / (cf + f*c)), b = vec2((f*cf - n*cg) / (f*cf + n*cg), (f*cg - n*cf) / (f*cg + n*cf));
+    vec2 q = a*a + b*b, r = 2.*a*b, m = 1. + a*a*b*b;
+    return .5 * ((q.x + r.x*k) / (m.x + r.x*k) + (q.y + r.y*k) / (m.y + r.y*k));
+  }
+
   float smin(float a, float b, float k){ float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h*h*k*.25; }
-  float shape(vec3 p){
-    if(uShape == 0){                                             // disc: rounded cylinder facing the viewer
+  float gDrip = 0.;                                               // melt: which drip, counted from the nearest one
+  float shape(vec3 p){                                            // y points down
+  #if SHAPE == 0                                                  // disc: rounded cylinder facing the viewer
       vec2 d = vec2(length(p.xy) - .30, abs(p.z) - .015);
       return min(max(d.x, d.y), 0.) + length(max(d, 0.)) - .20;
-    }
-    if(uShape == 1){                                             // pill
+  #elif SHAPE == 1                                                // pill
       vec3 q = p; q.x -= clamp(q.x, -.27, .27);
       vec2 d = vec2(length(q.xy) - .06, abs(q.z) - .01);
       return min(max(d.x, d.y), 0.) + length(max(d, 0.)) - .165;
-    }
-    if(uShape == 2) return length(p) - .46;
-    if(uShape == 3){                                             // drop
-      const float r1 = .31, r2 = .035, h = .50;                  // round cone, tip up
+  #elif SHAPE == 2
+      return length(p) - .46;
+  #elif SHAPE == 3                                                // drop: round cone, tip up
+      const float r1 = .31, r2 = .035, h = .50;
       float b = (r1 - r2) / h, a = sqrt(1. - b * b);
       vec2 q = vec2(length(p.xz), .15 - p.y);
       float k = dot(q, vec2(-b, a));
       if(k < 0.) return length(q) - r1;
       if(k > a * h) return length(q - vec2(0., h)) - r2;
       return dot(q, vec2(a, b)) - r1;
-    }
-    float a = length(p - vec3(0., 0., .62)) - .80, b = length(p + vec3(0., 0., .62)) - .80;
-    return -smin(-a, -b, .05);                                    // lens: two spheres intersected
+  #elif SHAPE == 4                                                // lens: two spheres intersected
+      float a = length(p - vec3(0., 0., .62)) - .80, b = length(p + vec3(0., 0., .62)) - .80;
+      return -smin(-a, -b, .05);
+  #elif SHAPE == 5                                                // stream: thins as it speeds up (same volume everywhere), then spreads
+      float t = uFlow.x, thick = uFlow.y;
+      float r = mix(.07, .13, thick) * pow(1. + 4. * max(p.y + .6, 0.), -.25);
+      r *= 1. + mix(.16, .06, thick) * sin(p.y * 10. - t * 4.) * sin(p.y * 4.3 - t * 2.3 + 1.);
+      vec2 c = p.xz - vec2(.028 * sin(p.y * 3.4 - t * 1.3), .02 * cos(p.y * 2.7 - t)) * smoothstep(.4, -.3, p.y);
+      float column = max(length(c) - r, p.y - .30), away = length(p.xz);
+      vec3 q = (p - vec3(0., .34, 0.)) / vec3(1., .3, 1.);
+      float pool = (length(q) - .40) * .34 - mix(.013, .004, thick) * sin(away * 38. - t * 6.) * exp(-away * 5.);
+      return smin(column, pool, mix(.10, .20, thick));
+  #elif SHAPE == 6                                                // melt: a slab whose lower edge drips
+      float t = uFlow.x, thick = uFlow.y;
+      vec3 q = abs(p - vec3(0., -.30, 0.)) - vec3(.40, .10, .02);
+      float slab = length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.) - .07;
+      const float cell = .165;
+      float id = clamp(floor(p.x / cell + .5) + gDrip, -2., 2.), x = p.x - id * cell, rnd = fract(sin(id * 12.9898 + 4.) * 43758.5453);
+      float k = fract(t * (.11 + .05 * rnd) + rnd), grow = smoothstep(0., .78, k) * (1. - smoothstep(.80, 1., k));
+      float tip = -.12 + (.10 + .34 * rnd) * grow + .06, fat = mix(.030, .046, thick) * (.85 + .3 * rnd);
+      float y = clamp(p.y, -.15, tip), run = length(vec3(x, p.y - y, p.z)) - fat * mix(1., .62, smoothstep(-.2, tip, y));
+      float drop = length(vec3(x, p.y - tip - 9. * max(k - .78, 0.) * max(k - .78, 0.) * 2.5, p.z)) - fat * 1.35 * smoothstep(.12, .6, k);
+      float d = smin(smin(run, drop, .05), slab, mix(.05, .08, thick) * smoothstep(-.26, -.14, p.y) + .001);
+      return d;
+  #else                                                           // fill: a pill up to a moving front
+      float t = uFlow.x, thick = uFlow.y;
+      vec3 q = p; q.x -= clamp(q.x, -.27, .27);
+      vec2 d = vec2(length(q.xy) - .06, abs(q.z) - .01);
+      float pill = min(max(d.x, d.y), 0.) + length(max(d, 0.)) - .165;
+      float front = p.x - mix(-.62, .62, uFlow.z) - mix(.035, .012, thick) * sin(p.y * 13. + t * 3.) + p.y * p.y * 1.2;
+      return -smin(-pill, -front, .14);
+  #endif
   }
   float map(vec3 p){
     float d = shape(p);
-    if(uWave > 0.){
-      vec3 q = p * 7.;
-      d += uWave * .021 * (sin(q.x + uTime * .9 + 1.6 * sin(q.y * .7 - uTime * .5)) + sin(q.y * 1.2 - uTime * .7 + 1.3 * sin(q.z + q.x * .6)));
-    }
+  #if SHAPE == 6
+    d = min(d, .1125 - abs(p.x - clamp(floor(p.x / .165 + .5), -2., 2.) * .165) + step(.33, abs(p.x)));   // never step past the next drip unseen
+  #endif
+  #if WAVE
+    vec3 q = p * 7.;
+    d += uWave * .021 * (sin(q.x + uTime * .9 + 1.6 * sin(q.y * .7 - uTime * .5)) + sin(q.y * 1.2 - uTime * .7 + 1.3 * sin(q.z + q.x * .6)));
+  #endif
     return d;
   }
   vec3 normal(vec3 p){
@@ -100,14 +165,14 @@
     float k = panel(d, key, normalize(cross(key, vec3(0., 0., 1.))), normalize(cross(key, cross(key, vec3(0., 0., 1.)))), vec2(.50, .26));
     float f = panel(d, fill, vec3(0., 0., 1.), normalize(cross(fill, vec3(0., 0., 1.))), vec2(.20, .75));
     float l = panel(d, low, vec3(1., 0., 0.), normalize(cross(low, vec3(1., 0., 0.))), vec2(.8, .12));
-    return uSoft * (vec3(1.) * k * 5. + vec3(.86, .92, 1.) * f * 3.2 + vec3(1., .95, .9) * l * 2.2);   // brighter than white, like real lamps
+    return uSoft * (vec3(1.) * k * 3.2 + vec3(.72, .84, 1.) * f * 1.7 + vec3(1., .9, .8) * l * 1.2);   // brighter than white, like real lamps
   }
 
   vec3 image(vec2 p, float lod){                                   // p in body units around the centre, y down
     vec2 px = (uCentre + p * uScale) / uRes;
-    if(uHasTex == 0) return uFill;
+    if(uHasTex == 0) return decode(uFill);
     vec2 uv = (px - uCover.xy) / uCover.zw;
-    return textureLod(uTex, vec2(uv.x, 1. - uv.y), lod).rgb;
+    return decode(textureLod(uTex, vec2(uv.x, 1. - uv.y), lod).rgb);
   }
   // what a ray sees after leaving the glass: the backdrop plane, or the studio around it
   vec3 world(vec3 p, vec3 d){
@@ -131,7 +196,7 @@
       for(int i = 0; i < 36; i++){
         float s = -map(uRot * (q + dir * t));
         if(s < .0006 && t > .004) break;
-        t += max(s * (uWave > 0. ? .8 : 1.), .0016);
+        t += max(s * uStep, .0016);
         if(t > 2.) break;
       }
       q += dir * t;
@@ -150,8 +215,7 @@
     vec2 s = (frag - uCentre) / uScale;                            // body units, y down
     vec3 bg = uBackdrop == 1 ? image(s, 0.) : vec3(0.);
     float bgA = uBackdrop == 1 ? 1. : 0.;
-    float r = length(s);
-    if(r > .78) return vec4(bg, bgA);
+    if(abs(s.x) > uReach.x || abs(s.y) > uReach.y) return vec4(bg, bgA);
     vec3 d = vec3(0., 0., -1.), p = vec3(s, .8);
     float t = 0., near = 1e3;
     bool hit = false;
@@ -159,7 +223,7 @@
       float h = map(uRot * (p + d * t));
       near = min(near, h);
       if(h < .0008){ hit = true; break; }
-      t += h * (uWave > 0. ? .8 : 1.);
+      t += h * uStep;
       if(t > 1.7) break;
     }
     // contact shadow on the backdrop
@@ -167,7 +231,11 @@
     if(!hit){
       if(uBackdrop == 1){
         vec3 q = vec3(s - vec2(-.05, .10), 0.);
-        shade = .30 * smoothstep(.16, -.10, shape(uRot * q));
+        float far = shape(uRot * q);
+  #if SHAPE == 6
+        gDrip = 1.; far = min(far, shape(uRot * q)); gDrip = -1.; far = min(far, shape(uRot * q)); gDrip = 0.;
+  #endif
+        shade = .52 * smoothstep(.16, -.10, far);
         bg *= 1. - shade;
       }
       return vec4(bg, bgA);
@@ -175,7 +243,7 @@
     p += d * t;
     vec3 n = normalize(transpose(uRot) * normal(uRot * p));
     float cosI = clamp(-dot(d, n), 0., 1.);
-    float f0 = pow((uIor - 1.) / (uIor + 1.), 2.), fresnel = f0 + (1. - f0) * pow(1. - cosI, 5.);
+    float mirrored = fresnel(cosI, uIor);
 
     vec3 col = vec3(0.), sum = vec3(0.);
     float len = 0., one;
@@ -192,22 +260,26 @@
     // tint: absorption along the path, so thick parts colour more than thin ones
     vec3 absorb = -log(clamp(uTint, .02, .995)) * 5. * (1. - uClear);
     col *= exp(-absorb * len);
-    vec3 solid = uTint * (.35 + .65 * clamp(dot(n, normalize(vec3(-.4, -.6, .7))), 0., 1.));
+    vec3 solid = decode(uTint) * (.25 + .75 * clamp(dot(n, normalize(vec3(-.4, -.6, .7))), 0., 1.));
     col = mix(col, solid, pow(1. - uClear, 2.2));
 
     vec3 mirror = studio(reflect(d, n));
-    col = mix(col, mirror + image(s, 6.) * .15, fresnel) + mirror * .05;
-    col *= 1. - .35 * pow(1. - cosI, 6.);                           // a thin dark contour
+    col = mix(col, mirror + image(s, 6.) * .15 * uSoft, mirrored);
+    if(uIrid > 0.){                                                // soap and oil: the film is uneven, so its colours run
+      vec3 q = uRot * p * 4.;
+      vec3 r = film(cosI, uFilm * (1. + .2 * (sin(q.x + 1.3 * sin(q.y * 1.3 + uTime * .4)) + sin(q.y * 1.6 - 1.2 * sin(q.z + q.x)))), uIor);
+      col = col * (1. - r * uIrid) + r * uIrid * (.42 + mirror);
+    }
 
     float edge = clamp(cosI * uScale * .09 + .15, 0., 1.);          // soften the silhouette
-    return vec4(mix(bg, col, edge), mix(bgA, 1., edge));
+    return vec4(mix(bg, max(col, 0.), edge), mix(bgA, 1., edge));
   }
   void main(){
     vec2 frag = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
-    if(uQuality <= 1){ vec4 c = shade(frag); o = vec4(uBackdrop == 1 ? c.rgb : c.rgb * step(.001, c.a), c.a); return; }
     vec4 c = vec4(0.);
-    for(int y = 0; y < 2; y++) for(int x = 0; x < 2; x++) c += shade(frag + vec2(x, y) * .5 - .25);
-    o = c * .25;
+    int n = uQuality <= 1 ? 1 : 2;
+    for(int i = 0; i < n * n; i++) c += shade(frag + (vec2(i % n, i / n) + .5) / float(n) - .5) / float(n * n);   // one call site: half the compile time
+    o = c.a > .001 ? vec4(encode(c.rgb / c.a) * c.a, c.a) : vec4(0.);
   }`;
 
   function hexToRgb(c) {
@@ -219,10 +291,12 @@
   class Glass3D {
     static get SHAPES() { return SHAPES; }
     static get MODES() { return Object.keys(MODES); }
+    /** Colours are mixed as light, not as screen values. */
+    static get LIGHT() { return true; }
 
     constructor(canvas, options = {}) {
       this.canvas = canvas;
-      this.options = { ...DEFAULTS };
+      this.options = {};
       const gl = (this.gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: true }));
       if (!gl) throw new Error("WebGL2 is not available");
       this._init();
@@ -231,7 +305,7 @@
       canvas.addEventListener("webglcontextlost", (e) => e.preventDefault());
       canvas.addEventListener("webglcontextrestored", () => this._init());
       this._move = (e) => {
-        if (!this.options.pointer) return;
+        if (this.options.pointer === false) return;
         const r = canvas.getBoundingClientRect();
         this.aim = [((e.clientY - r.top) / r.height - 0.5) * -36, ((e.clientX - r.left) / r.width - 0.5) * 44];
       };
@@ -241,8 +315,23 @@
     }
 
     _init() {
-      const gl = this.gl, p = (this.program = gl.createProgram());
-      for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]]) {
+      const gl = this.gl;
+      this.programs = {};
+      gl.bindVertexArray(gl.createVertexArray());
+      this.tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
+      this.uploaded = null;
+    }
+
+    /** The program for one shape, built when it is first needed. */
+    _program(shape, wave) {
+      const gl = this.gl, id = `${shape} ${wave}`;
+      if (this.programs[id]) return this.programs[id];
+      const p = gl.createProgram();
+      for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, frag(shape, wave)]]) {
         const s = gl.createShader(type);
         gl.shaderSource(s, src);
         gl.compileShader(s);
@@ -251,18 +340,12 @@
       }
       gl.linkProgram(p);
       if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p));
-      this.u = {};
+      const u = {};
       for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
         const { name } = gl.getActiveUniform(p, i);
-        this.u[name] = gl.getUniformLocation(p, name);
+        u[name] = gl.getUniformLocation(p, name);
       }
-      gl.bindVertexArray(gl.createVertexArray());
-      this.tex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, this.tex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
-      this.uploaded = null;
+      return (this.programs[id] = { p, u });
     }
 
     /** Change any option. background: image, video, canvas or #rrggbb. */
@@ -275,9 +358,11 @@
     }
 
     render(seconds = 0) {
-      const gl = this.gl, c = this.canvas, o = { ...MODES[this.options.mode], ...this.options }, u = this.u;
-      const mode = MODES[o.mode], ior = this.options.ior ?? mode.ior, disp = this.options.dispersion ?? mode.dispersion;
+      const gl = this.gl, c = this.canvas, mode = MODES[this.options.mode || DEFAULTS.mode], flow = FLOWS[this.options.shape];
+      const o = { ...DEFAULTS, ...mode, ...flow, ...this.options };
       if (gl.isContextLost()) return this;
+      const wave = flow ? 0 : mode.wave * (o.waves ?? 1);          // flowing shapes bring their own movement
+      const { p: program, u } = this._program(SHAPES.indexOf(o.shape), wave ? 1 : 0);
       const dpr = o.dpr || Math.min(globalThis.devicePixelRatio || 1, 1.5);
       if (c.clientWidth && !o.fixedSize) {
         const w = Math.round(c.clientWidth * dpr), h = Math.round(c.clientHeight * dpr);
@@ -285,7 +370,7 @@
       }
       const W = c.width, H = c.height, b = o.background, isColor = !b || typeof b === "string";
       gl.viewport(0, 0, W, H);
-      gl.useProgram(this.program);
+      gl.useProgram(program);
       gl.bindTexture(gl.TEXTURE_2D, this.tex);
       let has = 0, cover = [0, 0, 1, 1];
       if (!isColor) {
@@ -318,15 +403,21 @@
       gl.uniform4fv(u.uCover, cover);
       gl.uniform1f(u.uScale, Math.min(W, H) * o.size);
       gl.uniform1f(u.uTime, seconds);
-      gl.uniform1f(u.uWave, mode.wave * (o.waves ?? 1));
-      gl.uniform1f(u.uIor, ior);
-      gl.uniform1f(u.uDisp, (disp / 100) * 0.13);
+      const thick = Math.min(1, Math.max(0, o.viscosity / 100)), pace = seconds * o.speed * (1.5 - thick);
+      gl.uniform1f(u.uWave, wave);
+      gl.uniform1f(u.uStep, wave || flow ? 0.8 : 1);
+      gl.uniform2fv(u.uReach, flow ? flow.reach : [0.78, 0.78]);
+      gl.uniform3f(u.uFlow, pace, thick, o.fill ?? 0.5 - 0.5 * Math.cos(pace * 0.8));
+      gl.uniform1f(u.uIor, o.ior);
+      gl.uniform1f(u.uDisp, (o.dispersion / 100) * 0.13);
       gl.uniform1f(u.uDepth, o.depth);
       gl.uniform1f(u.uSoft, o.softbox);
+      gl.uniform1f(u.uIrid, o.iridescence / 100);
+      gl.uniform1f(u.uFilm, o.film);
       gl.uniform1f(u.uClear, Math.min(1, Math.max(0, o.transparency / 100)));
       gl.uniform3fv(u.uTint, hexToRgb(o.tint));
       gl.uniform3fv(u.uFill, hexToRgb(isColor ? b || "#0b0d12" : "#0b0d12"));
-      gl.uniform1i(u.uShape, SHAPES.indexOf(o.shape));
+
       gl.uniform1i(u.uQuality, o.quality);
       gl.uniform1i(u.uBackdrop, o.backdrop ? 1 : 0);
       gl.uniform1i(u.uHasTex, has);

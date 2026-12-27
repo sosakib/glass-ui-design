@@ -14,6 +14,8 @@ With `t = transparency / 100`:
 
 `glass.css`, `glass.js`, the exporters and the native files all use these formulas, so 60% looks like 60% everywhere. In code: `GlassUI.material(60)`.
 
+One difference is physical: the engine blurs *light*, as real frosted glass does, so small bright things stay bright and spread. Browsers blur the stored colour values, which makes them darker. Over lights at night, `GlassUI.stage()` looks clearly better than CSS.
+
 ## Two dials, four characters
 
 | | Low frost | High frost |

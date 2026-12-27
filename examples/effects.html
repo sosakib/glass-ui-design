@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Surfaces, substances and flowing glass</title>
+<style>body{margin:0;background:#0b0c11;font:700 22px "Helvetica Neue",Helvetica,Arial,sans-serif;color:#fff}#g{width:1500px;display:grid;grid-template-columns:repeat(4,1fr);gap:14px;padding:14px;box-sizing:border-box}figure{margin:0;border-radius:22px;overflow:hidden}canvas{display:block;width:100%}figcaption{padding:12px 18px 14px;background:#171922;display:flex;justify-content:space-between}span{font-weight:500;opacity:.8}</style>
+<body><div id="g"></div><script src="../skills/glass-ui-design/assets/glass.js"></script><script src="../skills/glass-ui-design/assets/glass3d.js"></script><script src="../skills/glass-ui-design/assets/backdrops.js"></script><script>
+const W = 360, H = 250, S = 2, T = +(new URLSearchParams(location.search).get("t") || 2.4);
+const paint = (name) => { const b = document.createElement("canvas"), x = b.getContext("2d"); b.width = W * 2; b.height = H * 2; x.scale(2, 2); BACKDROPS[name](x, W, H, 1); return b; };
+const tile = (canvas, name, note) => { const f = document.createElement("figure"); f.append(canvas); f.insertAdjacentHTML("beforeend", `<figcaption>${name}<span>${note}</span></figcaption>`); g.append(f); };
+const flat = [
+  ["prism", "surface", "bokeh", { texture: "prism", textureSize: 34, textureDepth: 60, frost: 2, dispersion: 60 }, "clear"],
+  ["waves", "surface", "silk", { texture: "waves", textureSize: 30, textureDepth: 80, frost: 0 }, "clear"],
+  ["dish", "concave edge", "type", { profile: "concave", bevel: 60, frost: 0, refraction: 100 }, "studio"],
+  ["lip", "raised edge", "type", { profile: "lip", bevel: 60, frost: 0, refraction: 100 }, "studio"],
+  ["water", "n 1.33", "type", { substance: "water", bevel: 90, frost: 0 }, "crystal"],
+  ["flint", "n 1.78", "type", { substance: "flint", bevel: 90, frost: 0 }, "crystal"],
+  ["diamond", "n 2.42", "type", { substance: "diamond", bevel: 90, frost: 0 }, "crystal"],
+  ["merge", "shapes melt", "silk", { merge: 46 }, "droplet"],
+];
+for (const [name, note, back, params, look] of flat) { const c = document.createElement("canvas"); new GlassUI.Renderer(c, { dpr: S }).resize(W, H).setBackground(paint(back), { fit: "fill" }).render(name === "merge" ? [{ look, params: { quality: 2, ...params }, shapes: [{ x: 40, y: 85, width: 160, height: 80, radius: 40 }, { x: 208, y: 80, width: 90, height: 90, radius: 45 }] }] : [{ look, params: { quality: 2, ...params }, shapes: [{ x: 34, y: 34, width: 182, height: 182, radius: 46, corner: 2.6 }] }, { look, params: { quality: 2, ...params }, shapes: [{ x: 236, y: 80, width: 90, height: 90, radius: 45 }] }]); tile(c, name, note); }
+for (const [name, note, options, back] of [["stream", "flows", { shape: "stream", size: .72, position: [.5, .46] }, "silk"], ["melt", "drips", { shape: "melt", size: .95, position: [.5, .6] }, "silk"], ["fill", "fills a button", { shape: "fill", size: 1.05, fill: .62 }, "dusk"], ["soap", "colour film", { shape: "sphere", iridescence: 100, film: 460, ior: 1.33, size: .86 }, "bokeh"]]) { const c = document.createElement("canvas"); c.width = W * S; c.height = H * S; new Glass3D(c, { background: paint(back), quality: 2, fixedSize: true, pointer: false, ...options }).render(T); tile(c, name, note); }
+</script></body></html>

@@ -16,25 +16,30 @@ const r = new GlassUI.Renderer(document.createElement("canvas"), { dpr: 1 }).res
 const shapes = [{ x: 60, y: 40, width: 200, height: 160, radius: 40 }];
 const draw = (params, opt = {}) => { r.setBackground(opt.bg || art, { fit: "fill" }).render(opt.layers || [{ shapes: opt.shapes || shapes, look: opt.look || "studio", params }]); return read(r.gl, W, H); };
 
+// ?part=flat, page or bodies runs one third, so the three can run at the same time; no part runs everything
+const part = new URLSearchParams(location.search).get("part"), run = (name) => !part || part === name;
+
 window.ready = (async () => { try {
+  if (run("flat")) {
   // ── parameters ──
   const two = [{ x: 40, y: 60, width: 110, height: 110, radius: 55 }, { x: 160, y: 60, width: 110, height: 110, radius: 55 }];
-  const alt = { refraction: 160, bevel: 120, ior: 2.4, dispersion: 100, bendAxis: 0, smoothing: 100, transparency: 30, frost: 90, edgeFrost: 100, tint: "#ff0000", saturation: 0, mix: 20, feather: 30, merge: 80, light: 300, lightAngle: 90, lightColor: "#00ff00", lightWidth: 30, lightSoftness: 100, lightWrap: 100, backLight: 0, rim: 100, rimWidth: 10, glint: 100, glintSize: 180, shadow: 100, shadowDistance: 60, shadowSoftness: 2, shadowColor: "#0000ff", quality: 3 };
-  const from = { glintSize: { glint: 80 }, rimWidth: { rim: 80 } }, dead = [];
+  const alt = { refraction: 160, bevel: 120, ior: 2.4, dispersion: 100, bendAxis: 0, smoothing: 100, transparency: 30, frost: 90, edgeFrost: 100, tint: "#ff0000", saturation: 0, mix: 20, feather: 30, merge: 80, light: 300, lightAngle: 90, lightColor: "#00ff00", lightWidth: 30, lightSoftness: 100, lightWrap: 100, backLight: 0, rim: 100, rimWidth: 10, glint: 100, glintSize: 180, shadow: 100, shadowDistance: 60, shadowSoftness: 2, shadowColor: "#0000ff", quality: 3,
+    thickness: 0, profile: "lip", texture: "fluted", textureSize: 60, textureDepth: 10, textureAngle: 60, grain: 100, reflection: 0, iridescence: 100, film: 800, caustic: 100 };
+  const ribs = { texture: "fluted" }, from = { glintSize: { glint: 80 }, rimWidth: { rim: 80 }, textureSize: ribs, textureDepth: ribs, textureAngle: ribs, film: { iridescence: 100 }, reflection: { bevel: 120 } }, dead = [];
   for (const k of Object.keys(GlassUI.DEFAULTS)) { const base = from[k] || {}, s = { shapes: k === "bendAxis" ? shapes : two }; if (diff(draw(base, s), draw({ ...base, [k]: alt[k] }, s)) < 0.02) dead.push(k); }
-  check("each of the 30 parameters changes the picture", !dead.length, dead.join(", "));
+  check("each of the 41 parameters changes the picture", !dead.length, dead.join(", "));
 
   // ── the dial ──
   const plain = { light: 0, rim: 0, shadow: 0, refraction: 0, tint: "#204060" }, worst = [];
   for (const t of [0, 10, 25, 50, 75, 90, 100]) { const c = at(draw({ ...plain, transparency: t, frost: 0, saturation: 100 / GlassUI.material(t).saturate }, { bg: "#c08040" }), 160, 120), want = [[32, 192], [64, 128], [96, 64]].map(([a, b]) => a * (1 - t / 100) + b * t / 100); worst.push(Math.max(...want.map((v, i) => Math.abs(v - c[i])))); }
   check("transparency mixes tint and backdrop exactly", Math.max(...worst) <= 2, worst.join(" "));
-  check("100% clear glass leaves its flat centre untouched", diff(new Uint8Array(at(draw({ transparency: 100, bevel: 20 }), 160, 120)), new Uint8Array(at(draw({ mix: 0, shadow: 0 }), 160, 120))) <= 1);
+  check("100% clear glass leaves its flat centre untouched", diff(new Uint8Array(at(draw({ transparency: 100, frost: 0, bevel: 20 }), 160, 120)), new Uint8Array(at(draw({ mix: 0, shadow: 0 }), 160, 120))) <= 1);
 
   // ── optics ──
   const edge = draw({ transparency: 100, light: 0, rim: 0, shadow: 0, dispersion: 0, refraction: 100 }, { bg: ramp });
   check("the edge samples from further inside, on both sides", at(edge, 66, 120)[0] > 66 / W * 255 + 12 && at(edge, 254, 120)[0] < 254 / W * 255 - 12, `${at(edge, 66, 120)} ${at(edge, 254, 120)}`);
   check("no bending when the index of refraction is 1", Math.abs(at(draw({ transparency: 100, ior: 1, light: 0, rim: 0, shadow: 0 }, { bg: ramp }), 70, 120)[0] - 70 / W * 255) <= 2);
-  const c = at(draw({ transparency: 100, light: 0, rim: 0, shadow: 0, dispersion: 100, refraction: 120 }, { bg: ramp }), 68, 120);
+  const c = at(draw({ transparency: 100, light: 0, rim: 0, shadow: 0, dispersion: 100, refraction: 120 }, { bg: ramp }), 64, 120);
   check("dispersion bends blue more than red", c[2] > c[0] + 4, c.join());
   const left = draw({ lightAngle: -90, light: 200, backLight: 0, rim: 0 }, { bg: "#303030" }), right = draw({ lightAngle: 90, light: 200, backLight: 0, rim: 0 }, { bg: "#303030" });
   check("light comes from the given side", at(left, 61, 120)[0] > at(left, 258, 120)[0] + 30 && at(right, 258, 120)[0] > at(right, 61, 120)[0] + 30);
@@ -43,6 +48,13 @@ window.ready = (async () => { try {
   check("off-screen glass has no dark seam", Math.min(...[1, 5, 10].map((x) => at(draw({ transparency: 100, light: 0, rim: 0, shadow: 0 }, { bg: "#e0e0e0", shapes: [{ x: -60, y: 40, width: 200, height: 160, radius: 40 }] }), x, 120)[0])) > 215);
   check("more than 8 shapes do not break a layer", draw({}, { shapes: Array.from({ length: 12 }, (_, i) => ({ x: i * 25, y: 20, width: 20, height: 20, radius: 10 })) }).length > 0 && r.gl.getError() === 0);
   check("later layers refract earlier ones", diff(draw({}, { layers: [{ shapes, look: "crystal" }, { shapes: [{ x: 120, y: 90, width: 120, height: 120, radius: 60 }], look: "droplet" }] }), draw({}, { layers: [{ shapes: [{ x: 120, y: 90, width: 120, height: 120, radius: 60 }], look: "droplet" }] })) > 0.5);
+  const looks = Object.keys(GlassUI.LOOKS), row = (look, gap) => ({ layers: [0, 1, 2].map((i) => ({ look, shapes: [{ x: 8 + i * (90 + gap), y: 40, width: 90, height: 150, radius: 24 }] })) });
+  const shared = looks.filter((look) => [2, 12, 22].some((gap) => { r.alwaysCopy = true; const a = draw({}, row(look, gap)); r.alwaysCopy = false; const b = draw({}, row(look, gap)); return a.some((v, i) => Math.abs(v - b[i]) > 3); }));
+  check("glass side by side can share one scene without changing the picture", !shared.length, shared.join(", "));
+  const pictures = GlassUI.TEXTURES.map((texture) => draw({ texture, frost: 0 }));
+  check("6 surface textures look different", pictures.every((a, i) => pictures.every((b, j) => i === j || diff(a, b) > 0.5)));
+  const grey = at(draw({ iridescence: 100, bevel: 200, light: 0, rim: 0 }, { bg: "#202020" }), 110, 90);
+  check("a thin film brings colour to a grey backdrop", Math.max(...grey.slice(0, 3)) - Math.min(...grey.slice(0, 3)) > 6, grey.join());
   check("same input, same pixels", diff(draw({}, { look: "crystal" }), draw({}, { look: "crystal" })) === 0);
   let message = ""; try { GlassUI.resolve("nope"); } catch (e) { message = e.message; }
   check("unknown look names the valid ones", /studio, clear/.test(message));
@@ -52,6 +64,8 @@ window.ready = (async () => { try {
   lose.loseContext(); await wait(60); lose.restoreContext(); await wait(120);
   check("survives a lost graphics context", diff(before, draw({})) < 0.01);
 
+  }
+  if (run("page")) {
   // ── stage on HTML ──
   BACKDROPS.type(bg.getContext("2d"), 600, 400, 0);
   const add = (x, extra = "") => { box.insertAdjacentHTML("beforeend", `<button class="glass glass-btn" data-glass="crystal" style="left:${x}px;top:120px;width:120px;height:60px" ${extra}>B</button>`); return box.lastElementChild; };
@@ -69,6 +83,10 @@ window.ready = (async () => { try {
   stage.destroy(); await frames(2);
   check("destroy restores the CSS look", !("glassLive" in a.dataset) && !box.querySelector(".glass-canvas"));
 
+  const unfollow = GlassUI.follow(box); dispatchEvent(new PointerEvent("pointermove", { clientX: 590, clientY: 150 })); await frames(2);
+  const turned = parseFloat(a.style.getPropertyValue("--glass-light-angle")); unfollow();
+  check("the lit edge turns towards the pointer", Math.abs(turned - 90) < 12 && !a.style.getPropertyValue("--glass-light-angle"), `${turned}`);
+
   // ── live DOM refraction ──
   const auto = GlassUI.auto();
   if (GlassUI.canRefractDom()) check("live refraction is attached in Chromium", auto.count() > 3 && /url\(/.test(getComputedStyle(a, "::before").backdropFilter), getComputedStyle(a, "::before").backdropFilter);
@@ -83,16 +101,23 @@ window.ready = (async () => { try {
   const [ta, tb] = document.querySelectorAll(".glass-toggle"); let heard = 0; document.addEventListener("glass-toggle", () => heard++); tb.click();
   check("single select turns the other toggle off", tb.getAttribute("aria-pressed") === "true" && ta.getAttribute("aria-pressed") === "false" && heard === 1);
 
+  }
+  if (run("bodies")) {
   // ── icons and 3D ──
   const svg = '<svg viewBox="0 0 10 10"><path d="M5 0 10 10H0z"/></svg>', seen = [];
   for (const look of Object.keys(GlassUI.ICON_LOOKS)) { const cv = document.createElement("canvas"), i = await GlassUI.icon(cv, { logo: svg, look, size: 128 }), full = read(i.engine.gl, 128, 128); i.render(0); if (diff(full, read(i.engine.gl, 128, 128)) > 1) seen.push(look); i.engine.destroy(); }
   check("5 icon looks morph from flat to glass", seen.length === 5, seen.join());
   const cv = document.createElement("canvas"); cv.width = cv.height = 160; const body = new Glass3D(cv, { background: art, sway: 0, pointer: false }), shots = [];
-  for (const shape of Glass3D.SHAPES) for (const mode of Glass3D.MODES) { body.set({ shape, mode }).render(1); shots.push(read(body.gl, 160, 160)); }
-  check("15 different 3D bodies", shots.every((s, i) => shots.every((o, j) => i === j || diff(s, o) > 0.1)));
+  for (const shape of Glass3D.SHAPES) for (const mode of Glass3D.MODES) { body.set({ shape, mode, fill: 0.7 }).render(1); shots.push(read(body.gl, 160, 160)); }
+  check("24 different 3D bodies", shots.every((s, i) => shots.every((o, j) => i === j || diff(s, o) > 0.1)));
   body.set({ shape: "disc", mode: "calm", transparency: 0 }).render(1); const solid = at(read(body.gl, 160, 160), 80, 80, 160, 160); body.set({ transparency: 100 }).render(1);
   check("3D transparency goes from solid to clear", diff(new Uint8Array(solid), new Uint8Array(at(read(body.gl, 160, 160), 80, 80, 160, 160))) > 8);
+  body.set({ fill: null });
+  const flows = ["stream", "melt", "fill"].filter((shape) => { body.set({ shape, mode: "calm" }).render(1); const one = read(body.gl, 160, 160); body.render(2.2); return diff(one, read(body.gl, 160, 160)) < 0.5; });
+  check("flowing glass moves with time", !flows.length, flows.join());
+  body.set({ shape: "disc" });
   body.set({ backdrop: false }).render(1); const free = read(body.gl, 160, 160);
   check("3D body can sit on a transparent canvas", at(free, 2, 2, 160, 160)[3] === 0 && at(free, 80, 80, 160, 160)[3] > 250);
+  }
 } catch (e) { check("no exception", false, e.stack); } console.log("DONE"); document.title = "done"; })();
 </script>

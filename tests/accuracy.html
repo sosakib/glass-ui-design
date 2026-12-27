@@ -1,0 +1,88 @@
+<!doctype html><meta charset="utf-8"><title>optical accuracy</title><body>
+<script>const A = new URLSearchParams(location.search).get("assets") || "../skills/glass-ui-design/assets"; for (const f of [A + "/glass.js", A + "/glass3d.js", "truth.js"]) document.write(`<script src="${f}"><\/script>`);</script>
+<script>
+// Renders with the engine, reads the pixels back and compares them with tests/truth.js.
+// Score = 100 × (1 − rms(error) / rms(expected)). ?assets=path tests another copy of the engine.
+const S = 400, T = TRUTH, physical = !!GlassUI.GLSL, scores = [];
+const rms = (a) => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
+const score = (name, got, want, unit = "px") => {
+  if (!got) { scores.push([name, 0]); return console.log(`SCORE ${name} | 0.0 | not in this version`); }
+  const e = got.map((v, i) => v - want[i]), s = Math.max(0, 100 * (1 - rms(e) / rms(want)));
+  scores.push([name, s]); console.log(`SCORE ${name} | ${s.toFixed(1)} | rms error ${rms(e).toFixed(unit === "px" ? 2 : 4)} ${unit}, ${got.length} samples`);
+};
+const paint = (f, w = S, h = S) => { const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"), i = g.createImageData(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) i.data.set([...f(x + .5, y + .5), 255], (y * w + x) * 4); g.putImageData(i, 0, 0); return c; };
+const pixels = (gl, w = S, h = S) => { const p = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, p); return (x, y) => { const i = ((h - 1 - y) * w + x) * 4; return [p[i], p[i + 1], p[i + 2]]; }; };
+// position code: red says roughly where, green says exactly
+const PERIOD = 32, tri = (v) => { const t = (v % PERIOD) / (PERIOD / 2); return Math.round(255 * (t < 1 ? t : 2 - t)); };
+const codeX = paint((x) => [Math.round(x / S * 255), tri(x), 0]), codeY = paint((x, y) => [Math.round(y / S * 255), tri(y), 0]);
+const where = ([r, g]) => { const rough = r / 255 * S, k = Math.round(rough / PERIOD), o = g / 255 * PERIOD / 2; return [-1, 0, 1].flatMap((j) => [(k + j) * PERIOD + o, (k + j) * PERIOD - o]).reduce((a, b) => (Math.abs(b - rough) < Math.abs(a - rough) ? b : a)); };
+
+const engine = new GlassUI.Renderer(document.createElement("canvas"), { dpr: 1 }).resize(S, S);
+const bare = { transparency: 100, frost: 0, dispersion: 0, smoothing: 0, light: 0, rim: 0, glint: 0, shadow: 0, refraction: 100, ...(physical ? { reflection: 0, grain: 0 } : {}) };
+const draw = (back, shape, params) => { engine.setBackground(back, { fit: "fill" }).render([{ shapes: [shape], look: "studio", params: { ...bare, ...params } }]); return pixels(engine.gl); };
+/** 1.0 has no slab thickness, only a free strength. Give it the best possible strength, so only the shape of the curve counts. */
+const fit = (got, want) => { if (physical) return got; const k = got.reduce((s, v, i) => s + v * want[i], 0) / Math.max(got.reduce((s, v) => s + v * v, 0), 1e-9); return got.map((v) => v * k); };
+const power = (bevel) => (bevel >= 100 ? 2 : 2 + (100 - bevel) * .012), optical = (h) => (h <= 90 ? h : 90 + (h - 90) * .35);
+const THICK = 80, slabOf = (half, bevel, profile) => { const size = optical(half), zone = Math.min(size * bevel / 100, half * .999), y = T.PROFILES[profile](power(bevel)); return { zone, h: (d) => size * THICK / 100 + zone * y(d / zone) }; };
+
+window.ready = (async () => { try {
+  // ── 1. refraction along a straight edge, three materials × three bevels ──
+  const card = { x: 60, y: 60, width: 280, height: 280, radius: 60 };
+  const edge = (profile, iors, bevels) => { const got = [], want = [];
+    for (const ior of iors) for (const bevel of bevels) { const at = draw(codeX, card, { ior, bevel, ...(physical ? { thickness: THICK, profile } : {}) }), { zone, h } = slabOf(140, bevel, profile), g = [], w = [];
+      for (let x = 62; x < 60 + zone - 1; x++) { const s = T.slab(h, x + .5 - 60, ior); if (x + s < 2) continue; g.push(where(at(x, 200)) - (x + .5)); w.push(s); }   // a dish looks outwards, past the test picture
+      got.push(...fit(g, w)); want.push(...w); }
+    return [got, want]; };
+  score("Refraction, convex edge", ...edge("convex", [1.33, 1.5, 2.42], [40, 70, 120]));
+  score("Refraction, concave edge", ...(physical ? edge("concave", [1.33, 1.5], [40, 70]) : [null]));
+  score("Refraction, raised lip", ...(physical ? edge("lip", [1.33, 1.5], [40, 70]) : [null]));
+
+  // ── 2. direction of the bend, everywhere on a round lens ──
+  { const lens = { x: 80, y: 80, width: 240, height: 240, radius: 120 }, P = { ior: 1.5, bevel: 60, ...(physical ? { thickness: THICK } : {}) }, ax = draw(codeX, lens, P), ay = draw(codeY, lens, P), { zone, h } = slabOf(120, 60, "convex"), g = [], w = [];
+    for (let y = 80; y < 320; y += 3) for (let x = 80; x < 320; x += 3) { const dx = x + .5 - 200, dy = y + .5 - 200, r = Math.hypot(dx, dy), d = 120 - r; if (d < 2 || d > zone - 1) continue; const s = T.slab(h, d, 1.5); g.push(where(ax(x, y)) - x - .5, where(ay(x, y)) - y - .5); w.push(-dx / r * s, -dy / r * s); }
+    score("Refraction, round lens in 2D", fit(g, w), w); }
+
+  // ── 3. dispersion: how far blue lands from red ──
+  // 8 bits are too coarse for one look, so eight ramps, each a fraction of a step apart, are averaged
+  { const g = [], w = [], from = 60, span = 100, D = 80, n = 1.5, looks = Array.from({ length: 8 }, (_, i) => { const off = i * span / 255 / 8 * 1.37, ramp = paint((x) => { const c = Math.round(255 * (physical ? T.encode(x / S) : x / S)); return [c, c, c]; });
+      engine.setBackground(ramp, { fit: "fill", x: from + off, y: 0, width: span, height: S }).render([{ shapes: [card], look: "studio", params: { ...bare, ior: n, bevel: 70, dispersion: D, ...(physical ? { thickness: THICK } : {}) } }]);
+      return { at: pixels(engine.gl), off }; });
+    const at = (x, y) => [0, 1, 2].map((c) => looks.reduce((s, l) => s + (physical ? T.decode(l.at(x, y)[c] / 255) : l.at(x, y)[c] / 255) * span + l.off, 0) / looks.length), { zone, h } = slabOf(140, 70, "convex"), dn = D / 100 * .42 * n * (n - 1), read = (v) => v + from;
+    const band = (d, centre) => { let s = 0, k = 0; for (let v = -.995; v < 1; v += .01) { const q = Math.max(0, 1 - Math.abs(v - centre) / .72); s += q * T.slab(h, d, n + v * dn); k += q; } return s / k; };
+    for (let x = 66; x < 60 + zone - 4; x++) { const c = at(x, 200), d = x + .5 - 60; if (Math.max(...c) > span * .97) continue; g.push(read(c[2]) - read(c[0])); w.push(band(d, .62) - band(d, -.62)); }
+    score("Dispersion, blue against red", fit(g, w), w); }
+
+  // ── 4. frost: a black and white edge after a blur, in linear light ──
+  { const back = paint((x) => (x < 200 ? [0, 0, 0] : [255, 255, 255])), g = [], w = [];
+    for (const frost of [25, 50, 90]) { const at = draw(back, { x: 40, y: 40, width: 320, height: 320, radius: 40 }, { frost, refraction: 0 }), sigma = frost * .24; for (let x = 200 - Math.ceil(sigma * 3); x < 200 + sigma * 3; x++) { const step = x < 200 ? 0 : 1; g.push(at(x, 200)[0] / 255 - step); w.push(T.encode(T.gaussEdge(x + .5 - 200, sigma)) - step); } }
+    score("Frost, light spread", g, w, "of 1"); }
+
+  // ── 5. how much light the surface mirrors ──
+  if (physical) { const g = [], w = []; for (const ior of [1.33, 1.5, 2.42]) { const at = draw("#000000", card, { ior, bevel: 120, reflection: 100, lightWrap: 100, lightColor: "#ffffff", thickness: THICK }), { zone, h } = slabOf(140, 120, "convex"); for (let x = 62; x < 60 + zone; x++) { const d = x + .5 - 60, e = 1e-4, m = (h(d + e) - h(d - e)) / (2 * e); g.push(T.decode(at(x, 200)[0] / 255)); w.push(T.fresnel(1 / Math.hypot(1, m), ior)); } } score("Fresnel reflection", g, w, "of 1"); }
+  else score("Fresnel reflection");
+
+  // ── 6. thin film colours, from the shader's own function in floating point ──
+  if (physical) { const gl = document.createElement("canvas").getContext("webgl2"); gl.getExtension("EXT_color_buffer_float"); const N = 256, tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, N, 4); gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer()); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, "#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0.,1.);}"], [gl.FRAGMENT_SHADER, `#version 300 es\nprecision highp float;out vec4 o;${GlassUI.GLSL.optics}\nvoid main(){o=vec4(film(gl_FragCoord.x/256.,150.+200.*floor(gl_FragCoord.y),1.5),1.);}`]]) { const s1 = gl.createShader(t); gl.shaderSource(s1, s); gl.compileShader(s1); if (!gl.getShaderParameter(s1, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s1)); gl.attachShader(p, s1); } gl.linkProgram(p); gl.useProgram(p); gl.viewport(0, 0, N, 4); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const f = new Float32Array(N * 16), g = [], w = []; gl.readPixels(0, 0, N, 4, gl.RGBA, gl.FLOAT, f); for (let y = 0; y < 4; y++) for (let x = 4; x < N; x++) [650, 532, 450].forEach((l, c) => { g.push(f[(y * N + x) * 4 + c]); w.push(T.film((x + .5) / N, 150 + 200 * y, 2, 1.5, l)); });
+    score("Thin film colours", g, w, "of 1"); }
+  else score("Thin film colours");
+
+  // ── 7. fluted glass: every rib is a cylinder lens ──
+  if (physical) { const g = [], w = [], size = 24, depth = 70, at = draw(codeX, { x: 40, y: 40, width: 320, height: 320, radius: 20 }, { ior: 1.5, bevel: 10, thickness: THICK, texture: "fluted", textureSize: size, textureDepth: depth }), base = optical(160) * THICK / 100 + Math.min(optical(160) * .1, 159), k = depth / 100 * .9;
+    for (let x = 80; x < 320; x++) { const u = (((x + .5) / size) % 1) * 2 - 1; if (Math.abs(u) > .96) continue; const m = -k * u / Math.sqrt(1 - k * k * u * u), t = T.refract([0, -1], [-m / Math.hypot(1, m), 1 / Math.hypot(1, m)], 1 / 1.5); g.push(where(at(x, 200)) - x - .5); w.push(t[0] / -t[1] * base); }
+    score("Fluted glass, rib lenses", g, w); }
+  else score("Fluted glass, rib lenses");
+
+  // ── 8. solid sphere: in and out again, against the closed form ──
+  { const back = [0, .25, .5, .75].map((k) => paint((x, y) => [Math.floor(x / S * 254 + k), Math.floor(y / S * 254 + k), 254])), c = document.createElement("canvas"); c.width = c.height = S; const g = [], w = [], lin = Glass3D.LIGHT ? T.decode : (v) => v, code = Glass3D.LIGHT ? T.encode : (v) => v;
+    for (const ior of [1.33, 1.5]) { const looks = back.map((background) => pixels(new Glass3D(c, { shape: "sphere", mode: "calm", background, sway: 0, pointer: false, softbox: 0, ior, dispersion: 0, fixedSize: true, dpr: 1 }).render(0).gl)), U = S * .62;
+      const at = (x, y) => looks.map((l) => { const v = l(x, y).map((q) => lin(q / 255)), white = v[2] / lin(254 / 255); return [0, 1].map((i) => (code(Math.min(1, v[i] / white)) * 255 + .125) / 254 * S); }).reduce((a, b) => [a[0] + b[0] / 4, a[1] + b[1] / 4], [0, 0]);
+      for (let y = 100; y < 300; y += 4) for (let x = 100; x < 300; x += 4) { const px = (x + .5 - 200) / U, py = (y + .5 - 200) / U, t = T.sphere(px, py, .46, ior, .75); if (!t || Math.hypot(px, py) > .36 || t.slope > 1.2) continue; const v = at(x, y); g.push(v[0] - x - .5, v[1] - y - .5); w.push(200 + t.x * U - x - .5, 200 + t.y * U - y - .5); } }
+    score("Solid sphere, both surfaces", g, w); }
+
+  // ── 9. the dial ──
+  { const g = [], w = []; for (const t of [0, 10, 25, 50, 75, 90, 100]) { const c = draw("#c08040", card, { transparency: t, tint: "#204060", refraction: 0, saturation: 100 / GlassUI.material(t).saturate })(200, 200); [[32, 192], [64, 128], [96, 64]].forEach(([a, b], i) => { g.push(c[i] / 255); w.push((a * (1 - t / 100) + b * t / 100) / 255); }); } score("Transparency dial", g, w, "of 1"); }
+  console.log(`TOTAL ${(scores.reduce((s, v) => s + v[1], 0) / scores.length).toFixed(1)}`);
+} catch (e) { console.log("EXC " + e.stack); } })();
+</script>

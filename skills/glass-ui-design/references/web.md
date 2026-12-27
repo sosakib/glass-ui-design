@@ -100,6 +100,9 @@ useEffect(() => { let g; import("./glass.js").then(() => { g = globalThis.GlassU
 
 ## Performance
 
+- On a stage, glass that overlaps other glass costs an extra copy and blur of the scene. Side by side is cheap.
+- `rain`, `fluted` and heavy frost are the slowest looks. Over a moving backdrop keep them to a card or a bar, or pass `{ dpr: 1 }` to `GlassUI.stage()`. A still backdrop is drawn once and then costs nothing.
+
 - Cost grows with *blurred area × blur radius*. A full-width header is fine. A full-screen blur under a playing video is not.
 - Aim for at most 6–8 glass surfaces visible at once. Give long lists solid rows.
 - Above 40 px of blur nothing visible changes.

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Record any page to PNG, MP4, ProRes 4444 with alpha, WebM with alpha, GIF or WebP. Frame-exact, no npm packages.
 // Needs Node 22+, a Chromium browser, and ffmpeg for everything except PNG.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, extname, join, resolve } from "node:path";
@@ -57,12 +57,18 @@ function findBrowser() {
 
 const profile = mkdtempSync(join(tmpdir(), "glass-render-"));
 const chrome = spawn(findBrowser(), ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--hide-scrollbars",
+  "--disable-extensions", "--disable-component-update", "--disable-background-networking", "--disable-sync", "--disable-breakpad",
   "--allow-file-access-from-files", "--enable-gpu", "--ignore-gpu-blocklist", ...(process.platform === "darwin" ? ["--use-angle=metal"] : []), "--force-color-profile=srgb", "about:blank"], { stdio: "ignore" });
-const cleanup = () => { chrome.kill(); try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch {} };
-process.on("exit", cleanup);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Windows keeps the profile locked until the browser's child processes are gone too, so end the whole tree.
+process.on("exit", () => {
+  if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(chrome.pid), "/t", "/f"], { stdio: "ignore" });
+  else chrome.kill();
+  for (let i = 0; i < 100 && existsSync(profile); i++) try { rmSync(profile, { recursive: true, force: true }); } catch { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); }
+  if (existsSync(profile)) console.error(`Could not delete ${profile}`);
+});
 process.on("SIGINT", () => process.exit(130));
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function connect() {
   const file = join(profile, "DevToolsActivePort");
   for (let i = 0; i < 200 && !existsSync(file); i++) await sleep(50);
@@ -92,6 +98,8 @@ await page.send("Page.enable");
 await page.send("Runtime.enable");
 page.on("Runtime.exceptionThrown", (e) => console.error("page:", e.exceptionDetails.exception?.description || e.exceptionDetails.text));
 page.on("Runtime.consoleAPICalled", (e) => { if (["error", "warning", "log"].includes(e.type)) console.error(`page ${e.type}:`, ...e.args.map((a) => a.value ?? a.description)); });
+// the recording shows the glass, whatever transparency and motion settings this computer has
+await page.send("Emulation.setEmulatedMedia", { features: ["prefers-reduced-transparency", "prefers-reduced-motion"].map((name) => ({ name, value: "no-preference" })) });
 await page.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: scale, mobile: false });
 if (o.alpha) await page.send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
 

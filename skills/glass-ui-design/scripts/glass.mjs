@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Glass toolbox: looks, exports, contrast maths, project audit and conversion plan. No npm packages, Node 18+.
 import { createRequire } from "node:module";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { extname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 const require = createRequire(import.meta.url);
@@ -9,6 +9,9 @@ const GlassUI = require("../assets/glass.js"), GlassExport = require("../assets/
 
 const HELP = `glass.mjs <command> [options]
 
+  new <card | button | nav | toggle | body>   one finished page in one file: open it, change it, copy from it
+      --look fluted --transparency 60 --background photo.jpg --text "Hello" --out glass.html
+      body: --shape disc|pill|sphere|drop|lens|stream|melt|fill --mode calm|liquid|rainbow
   looks                         list the built-in looks
   export <target | all>         code for one platform
       --look studio --transparency 0-100 --frost 0-100 --tint "#fff" --ink "#000" --radius 24
@@ -176,16 +179,63 @@ function plan(path) {
   return list;
 }
 
+/* ───────── new: a finished page ───────── */
+const PARTS = {
+  card: (a, t) => `<article class="glass glass-card" ${a} style="max-width:360px"><h2 style="margin:0 0 8px">${t || "Glass card"}</h2><p style="margin:0" class="glass-legible">Text stays readable on its own backing.</p></article>`,
+  button: (a, t) => `<button class="glass glass-btn" ${a}>${t || "Get started"}</button>`,
+  nav: (a, t) => `<nav class="glass glass-nav glass-nav-tube" ${a} aria-label="Main">${(t || "Home,Work,About").split(",").map((x, i) => `<a href="#${i + 1}"${i ? "" : ' aria-current="page"'}>${x.trim()}</a>`).join("")}</nav>`,
+  toggle: (a, t) => `<button class="glass glass-toggle" aria-pressed="true" ${a}>${t || "On Air"}</button>`,
+};
+function page(kind, o) {
+  if (kind !== "body" && !PARTS[kind]) throw new Error(`Name a part: ${[...Object.keys(PARTS), "body"].join(", ")}`);
+  const L = GlassUI.resolve(o.look), asset = (f) => readFileSync(new URL(`../assets/${f}`, import.meta.url), "utf8"), safe = (s) => s && s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  const { SHAPES, MODES } = require("../assets/glass3d.js");
+  if (!SHAPES.includes(o.shape) || !MODES.includes(o.mode)) throw new Error(`Use --shape ${SHAPES.join(", ")} and --mode ${MODES.join(", ")}`);
+  const js = kind === "body" ? "glass3d.js" : "glass.js", t = o.transparency === undefined ? null : GlassUI.material(+o.transparency);
+  const picture = o.background && (/^(https?|data):/.test(o.background) ? o.background : `data:image/${extname(o.background).slice(1).replace("jpg", "jpeg").replace("svg", "svg+xml")};base64,${readFileSync(o.background).toString("base64")}`);
+  const back = picture ? `<img id="back" src="${safe(picture)}" alt=""${/^http/.test(picture) ? ' crossorigin="anonymous"' : ""}>` : `<canvas id="back" width="1600" height="1000"></canvas>`;
+  const attrs = `data-glass="${o.look}"${t ? ` style="--glass-transparency:${t.transparency};--glass-frost:${Math.round(t.frost)}"` : ""}`;
+  const part = kind === "body" ? '<canvas id="body" style="position:absolute;inset:0;width:100%;height:100%"></canvas>' : PARTS[kind](attrs, safe(o.text)).replace(/style="([^"]*)" style="/, 'style="$1;');
+  return `<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Glass ${kind}</title>
+<style>
+${asset("glass.css")}
+body { margin: 0; font: 17px/1.5 system-ui, sans-serif; color-scheme: ${rgbLum(L.tint) > 0.5 ? "light" : "dark"}; }
+#scene { position: relative; min-height: 100vh; display: grid; place-items: center; }
+#back { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+</style>
+<main id="scene">${back}
+  ${part}
+</main>
+<script>${asset(js)}</script>${picture ? "" : `\n<script>${asset("backdrops.js")}</script>`}
+<script>
+const back = document.getElementById("back");
+${picture ? "" : 'BACKDROPS.silk(back.getContext("2d"), back.width, back.height, 1);\n'}${kind === "body"
+    ? `new Glass3D(document.getElementById("body"), ${JSON.stringify({ shape: o.shape, mode: o.mode, ...(t && { transparency: t.transparency }) })}).set({ background: back }).start();`
+    : 'GlassUI.stage("#scene", { background: back });\nGlassUI.nav(); GlassUI.toggles();'}
+</script>
+</html>
+`;
+}
+const rgbLum = (c) => lum(GlassUI.rgb(c));
+
 /* ───────── command line ───────── */
 const { values: o, positionals: [command, arg] } = parseArgs({ allowPositionals: true, options: {
   look: { type: "string", default: "studio" }, transparency: { type: "string" }, frost: { type: "string" }, tint: { type: "string" }, ink: { type: "string" }, radius: { type: "string", default: "24" },
+  background: { type: "string" }, text: { type: "string" }, shape: { type: "string", default: "disc" }, mode: { type: "string", default: "calm" }, out: { type: "string", default: "glass.html" },
   backdrop: { type: "string" }, ratio: { type: "string", default: "4.5" }, json: { type: "boolean", default: false }, help: { type: "boolean", default: false } } });
 const num = (v) => (v === undefined ? undefined : +v);
 const die = (m) => { console.error(m); process.exit(2); };
 try {
   if (o.help || !command) console.log(HELP);
-  else if (command === "looks") {
-    for (const [name, l] of Object.entries(GlassUI.LOOKS)) { const m = GlassUI.material(l.transparency, l.frost); console.log(`${name.padEnd(9)} transparency ${String(l.transparency).padStart(3)}%   blur ${m.blur.toFixed(1).padStart(4)}px   refraction ${String(l.refraction).padStart(3)}   dispersion ${l.dispersion}`); }
+  else if (command === "new") {
+    if (existsSync(o.out)) die(`${o.out} exists already. Choose another name with --out`);
+    writeFileSync(o.out, page(arg, o));
+    console.log(`${o.out} is ready: open it in a browser.`);
+  } else if (command === "looks") {
+    for (const [name, l] of Object.entries(GlassUI.LOOKS)) { const m = GlassUI.material(l.transparency, l.frost); console.log(`${name.padEnd(10)} transparency ${String(l.transparency).padStart(3)}%   blur ${m.blur.toFixed(1).padStart(4)}px   refraction ${String(l.refraction).padStart(3)}   dispersion ${String(l.dispersion).padStart(3)}${l.texture ? `   surface ${l.texture}` : ""}${l.iridescence ? `   colour film ${l.film} nm` : ""}`); }
+    console.log(`\nsurfaces   ${GlassUI.TEXTURES.join(", ")}\nedges      ${GlassUI.PROFILES.join(", ")}\nsubstances ${Object.keys(GlassUI.SUBSTANCES).join(", ")}`);
   } else if (command === "export") {
     if (!arg) die("Name a target, or use: export all");
     const options = { look: o.look, transparency: num(o.transparency), frost: num(o.frost), tint: o.tint, ink: o.ink, radius: num(o.radius) };

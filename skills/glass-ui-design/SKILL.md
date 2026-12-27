@@ -1,6 +1,6 @@
 ---
 name: glass-ui-design
-description: Design, build and convert any interface into transparent glass with a 0–100% transparency dial. Use for glassmorphism, liquid glass, frosted, translucent, acrylic, vibrancy, blur or see-through UI on web (CSS, React, Vue, Tailwind), macOS, Windows, Electron, Tauri, iOS, Android, Flutter, React Native, game HUDs, three.js, slides, Figma, app icons and video. Also use when someone wants an existing UI to look like glass, be more transparent, or asks why their glass looks flat, muddy or unreadable. Skip for physical glass or for blurring photos.
+description: Design, build and convert any interface into transparent glass with a 0–100% transparency dial. Use for glassmorphism, liquid glass, frosted, translucent, acrylic, vibrancy, blur or see-through UI, and for fluted, reeded, hammered, rainy, iridescent, soap-bubble, crystal or melting glass effects, on web (CSS, React, Vue, Tailwind), macOS, Windows, Electron, Tauri, iOS, Android, Flutter, React Native, game HUDs, three.js, slides, Figma, app icons and video. Also use when someone wants an existing UI to look like glass, be more transparent, or asks why their glass looks flat, muddy or unreadable. Skip for physical glass or for blurring photos.
 license: MIT
 compatibility: CSS and guidance need nothing. Scripts need Node 18+; rendering images or video needs Node 22+, a Chromium browser and ffmpeg.
 ---
@@ -38,6 +38,14 @@ As the body fades, the *edge* has to carry the shape. That is why rim light and 
 
 When the user asks for a transparency that breaks legibility, honour the number on the surface and protect the text (step 4). Do not silently lower it.
 
+## Fastest start: one finished page
+
+```bash
+node scripts/glass.mjs new card --look fluted --transparency 60 --background photo.jpg --out glass.html
+```
+
+`new` writes one self-contained page with everything inline: `card`, `button`, `nav`, `toggle` or `body` (3D: `--shape stream --mode calm`). Use it to show a direction quickly or to copy from. It never overwrites a file. For a real project, build as below.
+
 ## Web in two minutes
 
 Copy `assets/glass.css`, and `assets/glass.js` for refraction and behaviour.
@@ -65,9 +73,26 @@ Which level of glass to use:
 
 ## Looks
 
-`studio` balanced default · `clear` calm UI · `frosted` panels over busy content · `reading` cards with text · `crystal` cut edges and rainbow · `droplet` water lens · `neon` dark glass over lights (dark backdrops only)
+`studio` balanced default · `clear` calm UI · `frosted` panels over busy content · `reading` cards with text · `crystal` cut edges and rainbow · `droplet` water lens · `neon` dark glass over lights (dark backdrops only) · `fluted` upright ribs · `hammered` dented pane · `rain` fogged pane with drops · `iridescent` coated glass with shifting colour · `bubble` thin soap film
 
-`node scripts/glass.mjs looks` prints their values. `assets/studio.html` opens by double click: offer it when the user wants to tune by hand.
+When the user describes glass in their own words:
+
+| They say | Use |
+|---|---|
+| "Apple", "liquid glass" | `studio`, or `clear` over calm pictures. On Apple systems, the platform's own glass |
+| "reeded", "ribbed", "corrugated" | `fluted`; sharper: `data-glass-texture="prism"`; curved: `waves` |
+| "bathroom window", "privacy glass" | `hammered`, or `frosted` for an even blur |
+| "window on a rainy day" | `rain` |
+| "holographic", "pearl", "oil", "soap" | `iridescent` on parts with text, `bubble` for round accents |
+| "thick", "heavy", "paperweight" | `crystal` with `data-glass-bevel="100" data-glass-thickness="120"` |
+| "ice", "water", "diamond" | `data-glass-substance="ice"`: measured values for nine materials |
+| "magnifier", "lens", "drop" | `droplet`; dished or raised rims: `data-glass-profile="concave"` or `"lip"` |
+| "melting", "dripping", "pouring", "filling up" | `glass3d.js` with `shape: "melt"`, `"stream"` or `"fill"` |
+| "light follows the mouse" | `GlassUI.follow()` |
+
+Patterned glass bends text behind it into noise and gives text on it an uneven ground. Put labels on `.glass-legible` or beside the pattern.
+
+`node scripts/glass.mjs looks` prints every look, surface, edge and substance. `assets/studio.html` opens by double click: offer it when the user wants to tune by hand.
 
 ## What to read
 
@@ -78,7 +103,7 @@ Which level of glass to use:
 | Converting an existing UI | [references/transform.md](references/transform.md) |
 | CSS techniques, Tailwind, React, Vue, traps, performance | [references/web.md](references/web.md) |
 | Markup for navigation, toggles, menus, dialogs, inputs | [references/components.md](references/components.md) |
-| The 30 parameters, stage, glass text, icons, 3D bodies | [references/engine.md](references/engine.md) |
+| The 41 parameters, surfaces, substances, stage, glass text, icons, 3D bodies | [references/engine.md](references/engine.md) |
 | macOS, Windows, Electron, Tauri, Linux | [references/desktop.md](references/desktop.md) |
 | iOS, Android, Flutter, React Native | [references/mobile.md](references/mobile.md) |
 | PowerPoint, Keynote, Google Slides, HTML decks | [references/presentations.md](references/presentations.md) |

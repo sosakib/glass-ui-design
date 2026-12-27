@@ -19,7 +19,9 @@
     } else {
       grid.style.gridTemplateColumns = "repeat(5, 1fr)";
       const rows = [["calm", "silk"], ["liquid", "bokeh"], ["rainbow", "dusk"]];
-      for (const [mode, art] of rows) for (const shape of Glass3D.SHAPES) { const c = document.createElement("canvas"), b = document.createElement("canvas"); b.width = b.height = 900; BACKDROPS[art](b.getContext("2d"), 900, 900, 1); grid.append(c); new Glass3D(c, { shape, mode, background: b, quality: 2, dpr: 2, size: .74 }).render(1); }
+      // one engine draws every body, because a browser keeps only 16 graphics contexts alive; effects.html shows the flowing shapes
+      const S = 600, one = document.createElement("canvas"); one.width = one.height = S; const body = new Glass3D(one, { quality: 2, size: .74, fixedSize: true, pointer: false });
+      for (const [mode, art] of rows) { const b = document.createElement("canvas"); b.width = b.height = 900; BACKDROPS[art](b.getContext("2d"), 900, 900, 1); for (const shape of Glass3D.SHAPES.slice(0, 5)) { const c = document.createElement("canvas"); c.width = c.height = S; grid.append(c); body.set({ shape, mode, background: b }).render(1); c.getContext("2d").drawImage(one, 0, 0); } }
     }
   })();
 </script></body></html>

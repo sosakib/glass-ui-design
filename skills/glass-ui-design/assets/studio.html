@@ -21,6 +21,7 @@
   .chips button[aria-pressed="true"] { background: #fff; color: #0b0c10; }
   .chips button:focus-visible, .field :focus-visible, select:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   .field { display: grid; grid-template-columns: 1fr 62px; gap: 0 10px; align-items: center; margin-top: 6px; }
+  .field:has(> select) { grid-template-columns: 1fr 130px; }
   .field label { color: rgb(255 255 255 / .84); }
   .field input[type="number"] { width: 100%; background: none; border: 0; color: inherit; font: inherit; font-variant-numeric: tabular-nums; text-align: end; }
   .field input[type="range"] { grid-column: 1 / -1; width: 100%; height: 22px; accent-color: var(--glass-accent); }
@@ -63,13 +64,14 @@
 <script>
 const $ = (id) => document.getElementById(id);
 const GROUPS = {
-  Refraction: { refraction: [0, 300], bevel: [0, 200], ior: [1, 3, .01], dispersion: [0, 100], bendAxis: [0, 100], smoothing: [0, 100] },
+  Refraction: { refraction: [0, 300], bevel: [0, 200], thickness: [0, 150], profile: GlassUI.PROFILES, ior: [1, 3, .01], dispersion: [0, 100], bendAxis: [0, 100], smoothing: [0, 100] },
+  Surface: { texture: GlassUI.TEXTURES, textureSize: [4, 200], textureDepth: [0, 100], textureAngle: [-180, 180], grain: [0, 100], reflection: [0, 100], iridescence: [0, 100], film: [50, 1200] },
   Body: { frost: [0, 100], edgeFrost: [0, 100], tint: "color", saturation: [0, 200], mix: [0, 100], feather: [0, 50], merge: [0, 200] },
-  Light: { light: [0, 300], lightAngle: [-180, 180], lightColor: "color", lightWidth: [.5, 50, .1], lightSoftness: [0, 100], lightWrap: [0, 100], backLight: [0, 100], rim: [0, 100], rimWidth: [.5, 20, .1], glint: [0, 100], glintSize: [10, 200] },
+  Light: { light: [0, 300], lightAngle: [-180, 180], lightColor: "color", lightWidth: [.5, 50, .1], lightSoftness: [0, 100], lightWrap: [0, 100], backLight: [0, 100], rim: [0, 100], rimWidth: [.5, 20, .1], glint: [0, 100], glintSize: [10, 200], caustic: [0, 100] },
   Shadow: { shadow: [0, 100], shadowDistance: [0, 200], shadowSoftness: [0, 200], shadowColor: "color" },
   Output: { quality: [1, 4] },
 };
-const NAMES = { ior: "Index of refraction", bendAxis: "Bend along edge", edgeFrost: "Edge frost", lightAngle: "Light angle", lightColor: "Light colour", lightWidth: "Light width", lightSoftness: "Light softness", lightWrap: "Light wrap", backLight: "Back light", rimWidth: "Rim width", glintSize: "Glint size", shadowDistance: "Shadow distance", shadowSoftness: "Shadow softness", shadowColor: "Shadow colour" };
+const NAMES = { profile: "Edge shape", texture: "Pattern", textureSize: "Pattern size", textureDepth: "Pattern depth", textureAngle: "Pattern angle", iridescence: "Colour film", film: "Film thickness, nm", caustic: "Gathered light", ior: "Index of refraction", bendAxis: "Bend along edge", edgeFrost: "Edge frost", lightAngle: "Light angle", lightColor: "Light colour", lightWidth: "Light width", lightSoftness: "Light softness", lightWrap: "Light wrap", backLight: "Back light", rimWidth: "Rim width", glintSize: "Glint size", shadowDistance: "Shadow distance", shadowSoftness: "Shadow softness", shadowColor: "Shadow colour" };
 const store = { get: () => { try { return JSON.parse(localStorage.getItem("glass-looks") || "{}"); } catch { return {}; } }, set: (v) => { try { localStorage.setItem("glass-looks", JSON.stringify(v)); } catch {} } };
 let own = store.get(), look = "studio", back = "silk", media = null, P;
 const shapes = [{ x: .30, y: .34, width: 300, height: 300, radius: 72 }, { x: .26, y: .78, width: 240, height: 64, radius: 32 }, { x: .50, y: .70, width: 150, height: 150, radius: 75 }, { x: .56, y: .26, width: 130, height: 130, radius: 40 }];
@@ -91,9 +93,10 @@ for (const [group, fields] of Object.entries(GROUPS)) {
   for (const [key, range] of Object.entries(fields)) {
     const f = document.createElement("div"), label = NAMES[key] || key[0].toUpperCase() + key.slice(1);
     f.className = "field";
-    f.innerHTML = range === "color" ? `<label for="p-${key}">${label}</label><input id="p-${key}" type="color">`
+    const list = Array.isArray(range) && typeof range[0] === "string";
+    f.innerHTML = list ? `<label for="p-${key}">${label}</label><select id="p-${key}">${range.map((v) => `<option>${v}</option>`).join("")}</select>` : range === "color" ? `<label for="p-${key}">${label}</label><input id="p-${key}" type="color">`
       : `<label for="p-${key}">${label}</label><input id="n-${key}" type="number" aria-label="${label} value" min="${range[0]}" max="${range[1]}" step="${range[2] || 1}"><input id="p-${key}" type="range" min="${range[0]}" max="${range[1]}" step="${range[2] || 1}">`;
-    f.addEventListener("input", (e) => { P[key] = range === "color" ? e.target.value : +e.target.value; sync(); });
+    f.addEventListener("input", (e) => { P[key] = list || range === "color" ? e.target.value : +e.target.value; sync(); });
     $("fields").append(f);
   }
 }
@@ -120,7 +123,7 @@ const lin = (c) => (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4), lum 
 function sync() {
   $("dial").value = P.transparency;
   $("big").textContent = `${Math.round(P.transparency)}%`;
-  for (const fields of Object.values(GROUPS)) for (const [k, r] of Object.entries(fields)) { const v = r === "color" ? "#" + GlassUI.rgb(P[k]).map((c) => Math.round(c * 255).toString(16).padStart(2, "0")).join("") : Math.round(P[k] * 100) / 100; $("p-" + k).value = v; if (r !== "color") $("n-" + k).value = v; }
+  for (const fields of Object.values(GROUPS)) for (const [k, r] of Object.entries(fields)) { if (Array.isArray(r) && typeof r[0] === "string") { $("p-" + k).value = P[k]; continue; } const v = r === "color" ? "#" + GlassUI.rgb(P[k]).map((c) => Math.round(c * 255).toString(16).padStart(2, "0")).join("") : Math.round(P[k] * 100) / 100; $("p-" + k).value = v; if (r !== "color") $("n-" + k).value = v; }
   const t = GlassUI.rgb(P.tint), a = 1 - P.transparency / 100, ink = t[0] + t[1] + t[2] > 1.5 ? [.043, .051, .07] : [1, 1, 1];
   const c = Math.min(...[0, 1].map((b) => { const l = lum(t.map((v) => v * a + b * (1 - a))), i = lum(ink); return (Math.max(l, i) + .05) / (Math.min(l, i) + .05); }));
   $("read").textContent = c >= 4.5 ? `Text stays readable on any backdrop (${c.toFixed(1)}:1).` : `Text needs a known backdrop or a legible backing (worst case ${c.toFixed(1)}:1).`;

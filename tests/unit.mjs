@@ -2,16 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url)), skill = join(here, "../skills/glass-ui-design"), require = createRequire(import.meta.url);
 const G = require(join(skill, "assets/glass.js")), X = require(join(skill, "assets/glass-export.js")), css = readFileSync(join(skill, "assets/glass.css"), "utf8");
 const cli = (...a) => spawnSync("node", [join(skill, "scripts/glass.mjs"), ...a], { encoding: "utf8" });
 
-test("30 parameters, 7 looks, and looks use only known parameters", () => {
-  assert.equal(Object.keys(G.DEFAULTS).length, 30);
-  assert.equal(Object.keys(G.LOOKS).length, 7);
+test("41 parameters, 12 looks, and looks use only known parameters", () => {
+  assert.equal(Object.keys(G.DEFAULTS).length, 41);
+  assert.equal(Object.keys(G.LOOKS).length, 12);
   for (const l of Object.values(G.LOOKS)) for (const k of Object.keys(l)) assert.ok(k in G.DEFAULTS, k);
 });
 test("the dial is literal and monotonic", () => {
@@ -81,6 +82,33 @@ test("plan sorts surfaces by role and skips hover rules and gradients", () => {
   assert.equal(by[".modal"].role, "overlay");
   assert.equal(by[".data-table"].use, "keep solid");
 });
+test("substances set measured values, and typos name the valid choices", () => {
+  const d = G.resolve("crystal", { substance: "diamond" });
+  assert.equal(d.ior, 2.4175);
+  assert.ok(d.dispersion < G.resolve("crystal", { substance: "polycarbonate" }).dispersion);
+  assert.equal(G.resolve("crystal", { substance: "ice", ior: 1.9 }).ior, 1.9);
+  assert.throws(() => G.resolve("studio", { substance: "cheese" }), /ice, water/);
+  assert.throws(() => G.resolve("studio", { texture: "nope" }), /fluted/);
+});
+test("the bend of light is Snell's law", () => {
+  for (const n of [1.33, 1.5, 2.42]) for (const deg of [5, 30, 60, 85]) {
+    const a = (deg * Math.PI) / 180, b = Math.asin(Math.sin(a) / n);
+    assert.ok(Math.abs(G.bend(Math.tan(a), n) - Math.tan(a - b)) < 1e-9, `${n} ${deg}`);
+  }
+});
+test("new writes a finished page and never overwrites", () => {
+  const dir = mkdtempSync(join(tmpdir(), "glass-")), out = join(dir, "a.html");
+  try {
+    for (const kind of ["card", "button", "nav", "toggle", "body"]) {
+      const file = join(dir, kind + ".html"), r = cli("new", kind, "--look", "rain", "--transparency", "60", "--shape", "melt", "--text", "<b>Hi", "--out", file), html = readFileSync(file, "utf8");
+      assert.equal(r.status, 0, r.stderr);
+      assert.ok(!/undefined|NaN|<b>Hi/.test(html.slice(html.indexOf("<main"), html.indexOf("</main>"))), kind);
+      assert.match(html, /60/);
+    }
+    assert.equal(cli("new", "card", "--out", out).status, 0);
+    assert.equal(cli("new", "card", "--out", out).status, 2);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
 test("bad input gives a clear message, not a stack trace", () => {
-  for (const a of [["export", "nope"], ["nonsense"], ["export", "css", "--look", "nope"], ["audit", "/does/not/exist"]]) { const r = cli(...a); assert.equal(r.status, 2, a.join(" ")); assert.ok(!/\n\s+at /.test(r.stderr), r.stderr); }
+  for (const a of [["export", "nope"], ["nonsense"], ["export", "css", "--look", "nope"], ["audit", "/does/not/exist"], ["new", "nope"], ["new", "card", "--look", "nope"], ["new", "body", "--shape", "nope"]]) { const r = cli(...a); assert.equal(r.status, 2, a.join(" ")); assert.ok(!/\n\s+at /.test(r.stderr), r.stderr); }
 });
