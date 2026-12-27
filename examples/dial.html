@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="../skills/glass-ui-design/assets/glass.css"><title>The dial</title>
+<style>
+  :root { color-scheme: dark; font: 500 16px/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+  * { box-sizing: border-box; margin: 0; }
+  #scene { position: relative; width: 1000px; height: 480px; overflow: hidden; isolation: isolate; }
+  #art { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2; }
+  .card { position: absolute; left: 90px; top: 70px; width: 470px; height: 340px; --glass-radius: 44px; padding: 34px 38px; display: flex; flex-direction: column; justify-content: space-between; }
+  #value { font-size: 118px; font-weight: 800; letter-spacing: -.05em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .round { position: absolute; left: 620px; top: 70px; width: 200px; height: 200px; }
+  .pill { position: absolute; left: 620px; top: 320px; width: 300px; height: 90px; font-size: 22px; font-weight: 700; display: grid; place-items: center; }
+</style>
+<body><div id="scene"><canvas id="art" width="2000" height="960"></canvas>
+  <div class="glass card"><span id="band" style="font-size:24px;font-weight:700"></span><span id="value"></span><input class="glass-slider" id="s" type="range" aria-label="Transparency"></div>
+  <div class="glass glass-circle round"></div><div class="glass glass-pill pill">Continue</div>
+</div>
+<script src="../skills/glass-ui-design/assets/glass.js"></script><script src="../skills/glass-ui-design/assets/backdrops.js"></script>
+<script>
+  window.duration = 6;
+  const g = art.getContext("2d"); g.scale(2, 2); BACKDROPS.type(g, 1000, 480, 0);
+  GlassUI.auto(document.body, { params: { refraction: 90, bevel: 42, dispersion: 40 } });
+  const bands = [[1, "Solid"], [45, "Dense"], [75, "Frosted"], [99, "Light frost"], [101, "Clear"]];
+  window.renderAt = (t) => { const T = Math.round(50 - 50 * Math.cos((t / duration) * Math.PI * 2)); scene.style.setProperty("--glass-transparency", T); value.textContent = T + "%"; s.value = T; band.textContent = bands.find(([m]) => T < m)[1]; };
+  s.oninput = () => renderAt(Math.acos(1 - s.value / 50) / Math.PI / 2 * duration);
+  renderAt(duration * .3);
+</script></body></html>

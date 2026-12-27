@@ -1,0 +1,10 @@
+{
+  "name": "glass-ui-design",
+  "description": "Turn any interface into glass, from solid to 100% transparent, on web, desktop, mobile, slides and games.",
+  "version": "1.0.0",
+  "author": { "name": "sosakib" },
+  "homepage": "https://github.com/sosakib/glass-ui-design",
+  "repository": "https://github.com/sosakib/glass-ui-design",
+  "license": "MIT",
+  "keywords": ["glass", "liquid-glass", "glassmorphism", "ui", "css", "webgl", "design-system"]
+}

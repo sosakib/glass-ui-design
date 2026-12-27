@@ -1,0 +1,487 @@
+/*! glass-ui-design · glass.css · MIT
+ *
+ * One dial drives the whole material:  --glass-transparency: 0 … 100
+ *     0  solid surface        nothing shows through
+ *    50  frosted              half the backdrop, softly blurred
+ *   100  clear glass          no tint, no blur: only edge, light and refraction
+ *
+ * Compose three kinds of class:
+ *   material   .glass                      (required)
+ *   part       .glass-btn .glass-card …    (optional shape and spacing)
+ *   amount     .glass-0 … .glass-100, or a look such as .glass-frosted
+ *
+ * Optional overrides on any element or ancestor:
+ *   --glass-frost         0–100  blur; defaults to a value derived from transparency
+ *   --glass-tint          colour of the glass body
+ *   --glass-ink           text and icon colour
+ *   --glass-radius        corner radius
+ *   --glass-light-angle   degrees, 0 = light from the top, clockwise
+ *   --glass-rim           0–2    edge light strength
+ *   --glass-fringe        0–1    rainbow edge strength
+ *   --glass-depth         0–2    shadow strength
+ */
+
+/* ───────────── registered properties: makes the dial animatable ───────────── */
+@property --glass-transparency { syntax: "<number>"; inherits: true; initial-value: 70; }
+@property --glass-light-angle  { syntax: "<number>"; inherits: true; initial-value: -35; }
+@property --glass-rim          { syntax: "<number>"; inherits: true; initial-value: 1; }
+@property --glass-fringe       { syntax: "<number>"; inherits: true; initial-value: 0; }
+@property --glass-depth        { syntax: "<number>"; inherits: true; initial-value: 1; }
+
+:where(:root) {
+  --glass-tint: light-dark(#ffffff, #0e1118);
+  --glass-ink: light-dark(#0b0d12, #ffffff);
+  --glass-ink-soft: light-dark(rgb(11 13 18 / .72), rgb(255 255 255 / .76));
+  --glass-accent: #3b82f6;
+  --glass-ease: cubic-bezier(.2, .9, .25, 1);
+  --glass-spring: linear(0, .36 12%, .84 26%, 1.045 40%, 1.06 48%, 1.01 66%, .995 78%, 1);
+}
+
+/* ───────────────────────────── the material ───────────────────────────── */
+:where(.glass) { position: relative; }
+
+.glass {
+  --_t: calc(clamp(0, var(--glass-transparency), 100) / 100);
+  --_fill: calc(1 - var(--_t));
+  --_frost: var(--glass-frost, calc(100 * (1 - var(--_t) * var(--_t))));
+  --_blur: calc(var(--_frost) * .24px);
+  --_saturate: calc(1 + 1.6 * var(--_t) * (1 - var(--_t)));
+  --_rim: calc((.2 + .5 * var(--_t)) * var(--glass-rim));
+  --_angle: calc(var(--glass-light-angle) * 1deg + 180deg);
+  /* text gets a soft halo of the opposite tone only once the body is too thin to carry it */
+  --_halo: clamp(0, (var(--_t) - .45) * 1.1, .55);
+
+  isolation: isolate;
+  border-radius: var(--glass-radius, 24px);
+  color: var(--glass-ink);
+  text-shadow: 0 0 .7em color-mix(in srgb, var(--glass-tint) calc(var(--_halo) * 100%), transparent);
+  box-shadow:
+    0 0 0 .5px rgb(0 0 0 / calc(.10 * var(--glass-depth))),
+    0 1px 2px rgb(0 0 0 / calc(.08 * var(--glass-depth))),
+    0 12px 32px -8px rgb(0 0 0 / calc(.26 * var(--glass-depth)));
+}
+
+/* The backdrop lives on a pseudo-element, not on the host. An element with its own
+   backdrop-filter becomes the "backdrop root" for its children, which would leave
+   nested glass with nothing to refract. */
+.glass::before,
+.glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  corner-shape: inherit;
+  pointer-events: none;
+}
+
+.glass::before {
+  z-index: -1;
+  background:
+    /* sheen: a broad soft light on the lit side */
+    linear-gradient(var(--_angle),
+      rgb(255 255 255 / calc(.20 * var(--_rim))),
+      transparent 42%,
+      transparent 74%,
+      rgb(255 255 255 / calc(.07 * var(--_rim)))),
+    color-mix(in srgb, var(--glass-tint) calc(var(--_fill) * 100%), transparent);
+  box-shadow:
+    inset 0 0 calc(10px + 14px * var(--_t)) rgb(255 255 255 / calc(.16 * var(--_rim))),
+    inset 0 -6px 14px -10px rgb(0 0 0 / calc(.30 * var(--_t)));
+  -webkit-backdrop-filter: blur(var(--_blur)) saturate(var(--_saturate));
+  /* --glass-refraction is set by glass.js in Chromium only. WebKit drops the whole
+     filter list when it meets url(), so never write it there by hand. */
+  backdrop-filter: var(--glass-refraction, ) blur(var(--_blur)) saturate(var(--_saturate));
+}
+
+/* edge: a hairline that is bright towards the light, dim across, bright again opposite */
+.glass::after {
+  padding: var(--glass-rim-width, 1.25px);
+  background:
+    conic-gradient(from var(--_angle),
+      rgb(255 70 120 / calc(.75 * var(--glass-fringe))),
+      rgb(255 190 60 / calc(.55 * var(--glass-fringe))) 12%,
+      transparent 26%, transparent 40%,
+      rgb(70 220 255 / calc(.70 * var(--glass-fringe))) 52%,
+      rgb(120 90 255 / calc(.70 * var(--glass-fringe))) 64%,
+      transparent 78%, transparent 92%,
+      rgb(255 70 120 / calc(.75 * var(--glass-fringe)))),
+    linear-gradient(var(--_angle),
+      rgb(255 255 255 / clamp(0, 1.45 * var(--_rim), 1)),
+      rgb(255 255 255 / calc(.34 * var(--_rim))) 32%,
+      rgb(255 255 255 / calc(.16 * var(--_rim))) 58%,
+      rgb(255 255 255 / clamp(0, .95 * var(--_rim), 1)));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
+/* ───────── looks: transparency, frost and light tuned to work together ───────── */
+.glass-studio, [data-glass="studio"]  { --glass-transparency: 86; --glass-frost: 16; --glass-light-angle: -80; --glass-rim: 1.15; --glass-fringe: .35; }
+.glass-clear, [data-glass="clear"]   { --glass-transparency: 92; --glass-frost: 6;  --glass-light-angle: 0;   --glass-rim: .8;  --glass-depth: .6; }
+.glass-frosted, [data-glass="frosted"] { --glass-transparency: 62; --glass-frost: 88; --glass-light-angle: -20; --glass-rim: 1; }
+.glass-reading, [data-glass="reading"] { --glass-transparency: 40; --glass-frost: 100; --glass-light-angle: -35; --glass-rim: .9; }
+.glass-crystal, [data-glass="crystal"] { --glass-transparency: 98; --glass-frost: 0;  --glass-light-angle: -45; --glass-rim: 1.4; --glass-fringe: 1; }
+.glass-droplet, [data-glass="droplet"] { --glass-transparency: 97; --glass-frost: 0;  --glass-light-angle: -40; --glass-rim: 1.2; --glass-depth: 1.3; }
+.glass-neon, [data-glass="neon"]    { --glass-transparency: 78; --glass-frost: 4;  --glass-light-angle: 0;   --glass-rim: 1.1; --glass-fringe: .5; color-scheme: dark; }
+
+/* ───────────────────── amount: .glass-0 … .glass-100 ─────────────────────
+   Declared after the looks on purpose: "glass-crystal glass-40" keeps the light of
+   crystal and takes its transparency from glass-40. */
+.glass-0   { --glass-transparency: 0; }
+.glass-5   { --glass-transparency: 5; }
+.glass-10  { --glass-transparency: 10; }
+.glass-15  { --glass-transparency: 15; }
+.glass-20  { --glass-transparency: 20; }
+.glass-25  { --glass-transparency: 25; }
+.glass-30  { --glass-transparency: 30; }
+.glass-35  { --glass-transparency: 35; }
+.glass-40  { --glass-transparency: 40; }
+.glass-45  { --glass-transparency: 45; }
+.glass-50  { --glass-transparency: 50; }
+.glass-55  { --glass-transparency: 55; }
+.glass-60  { --glass-transparency: 60; }
+.glass-65  { --glass-transparency: 65; }
+.glass-70  { --glass-transparency: 70; }
+.glass-75  { --glass-transparency: 75; }
+.glass-80  { --glass-transparency: 80; }
+.glass-85  { --glass-transparency: 85; }
+.glass-90  { --glass-transparency: 90; }
+.glass-95  { --glass-transparency: 95; }
+.glass-100 { --glass-transparency: 100; }
+
+.glass-light  { color-scheme: light; }
+.glass-dark   { color-scheme: dark; }
+.glass-tinted { --glass-tint: var(--glass-accent); }
+
+/* Guarantees 4.5:1 for default ink over ANY backdrop, at ANY transparency.
+   Default ink needs a total fill of at least .58 (see references/transparency.md).
+   This adds exactly the fill that the surface itself is missing. */
+.glass-legible {
+  --_need: calc(1 - .42 / max(var(--_t, .7), .42));
+  padding: .35em .6em;
+  margin: -.35em -.6em;
+  border-radius: .6em;
+  background: color-mix(in srgb, var(--glass-tint) calc(var(--_need) * 100%), transparent);
+}
+
+/* ───────────────────────────── shapes ───────────────────────────── */
+.glass-pill     { --glass-radius: 999px; }
+.glass-circle   { --glass-radius: 50%; aspect-ratio: 1; }
+.glass-squircle { --glass-radius: 28%; corner-shape: superellipse(1.6); aspect-ratio: 1; }
+.glass-bar      { --glass-radius: 0px; }
+.glass-bar::after { padding: 0 0 var(--glass-rim-width, 1.25px); }
+
+/* ───────────────────────────── parts ───────────────────────────── */
+.glass-card  { padding: 24px; }
+.glass-panel { padding: 20px; --glass-radius: 20px; }
+
+.glass-btn,
+.glass-icon-btn {
+  --glass-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55em;
+  min-height: 44px;
+  padding: .7em 1.35em;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: scale .45s var(--glass-spring), --glass-transparency .25s, --glass-rim .25s;
+}
+.glass-icon-btn { width: 44px; height: 44px; padding: 0; }
+
+.glass-input {
+  --glass-radius: 14px;
+  display: flex;
+  align-items: center;
+  gap: .6em;
+  min-height: 44px;
+  padding: 0 1em;
+}
+.glass-input > input,
+.glass-input > textarea,
+.glass-input > select {
+  flex: 1;
+  min-width: 0;
+  padding: .7em 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.glass-input ::placeholder { color: var(--glass-ink-soft); opacity: 1; }
+
+.glass-badge {
+  --glass-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: .4em;
+  padding: .3em .8em;
+  font-size: .8125rem;
+  font-weight: 600;
+}
+
+.glass-menu {
+  --glass-radius: 18px;
+  display: grid;
+  gap: 2px;
+  min-width: 200px;
+  padding: 6px;
+}
+.glass-menu > :is(a, button) {
+  display: flex;
+  align-items: center;
+  gap: .7em;
+  min-height: 40px;
+  padding: 0 .85em;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+.glass-menu > :is(a, button):is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--glass-ink) 12%, transparent);
+}
+
+.glass-tooltip { --glass-radius: 10px; padding: .4em .7em; font-size: .8125rem; }
+.glass-toast   { --glass-radius: 18px; display: flex; align-items: center; gap: .8em; padding: .9em 1.1em; }
+.glass-sidebar { --glass-radius: 24px; display: grid; align-content: start; gap: 4px; padding: 14px; }
+
+dialog.glass { border: 0; background: none; padding: 28px; position: fixed; }
+dialog.glass::backdrop { background: rgb(0 0 0 / .32); }
+
+.glass-progress { --glass-radius: 999px; height: 12px; overflow: clip; }
+.glass-progress > span {
+  display: block;
+  width: calc(var(--value, 0) * 1%);
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--glass-accent) 70%, #fff), var(--glass-accent));
+}
+
+.glass-slider {
+  --glass-accent-track: color-mix(in srgb, var(--glass-ink) 22%, transparent);
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+.glass-slider::-webkit-slider-runnable-track { height: 6px; border-radius: 99px; background: var(--glass-accent-track); }
+.glass-slider::-moz-range-track              { height: 6px; border-radius: 99px; background: var(--glass-accent-track); }
+.glass-slider::-moz-range-progress           { height: 6px; border-radius: 99px; background: var(--glass-accent); }
+.glass-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 36px;
+  height: 24px;
+  margin-top: -9px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, rgb(255 255 255 / .92), rgb(255 255 255 / .66));
+  box-shadow: 0 3px 10px rgb(0 0 0 / .28), inset 0 0 0 .5px rgb(255 255 255 / .9), inset 0 -3px 6px rgb(0 0 0 / .08);
+}
+.glass-slider::-moz-range-thumb {
+  width: 36px;
+  height: 24px;
+  border: 0;
+  border-radius: 99px;
+  background: linear-gradient(180deg, rgb(255 255 255 / .92), rgb(255 255 255 / .66));
+  box-shadow: 0 3px 10px rgb(0 0 0 / .28);
+}
+
+/* ───────────── navigation: tube, capsule, header, tabbar ─────────────
+   <nav class="glass glass-nav glass-nav-tube" aria-label="Main">
+     <a href="/" aria-current="page">Home</a> …
+     <span class="glass-lens" aria-hidden="true"></span>
+   </nav>
+   The lens follows [aria-current] through CSS anchor positioning; glass.js takes
+   over in browsers without it. Without either, the current link is highlighted. */
+.glass-nav {
+  --glass-radius: 999px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px;
+  anchor-scope: --glass-current;
+}
+.glass-nav > :is(a, button) {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5em;
+  min-height: 44px;
+  padding: 0 1.15em;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 550;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.glass-nav > :is([aria-current]:not([aria-current="false"]), [aria-selected="true"]) {
+  anchor-name: --glass-current;
+}
+.glass-nav:not(:has(> .glass-lens)) > :is([aria-current]:not([aria-current="false"]), [aria-selected="true"]) {
+  background: color-mix(in srgb, var(--glass-ink) 14%, transparent);
+}
+.glass-lens {
+  position: absolute;
+  z-index: 0;
+  inset: 5px auto 5px 5px;
+  width: 80px;
+  border-radius: 999px;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 90% at 50% -10%, rgb(255 255 255 / .38), transparent 60%),
+    color-mix(in srgb, var(--glass-ink) 9%, transparent);
+  box-shadow:
+    0 4px 14px rgb(0 0 0 / .18),
+    inset 0 0 0 1px rgb(255 255 255 / .34),
+    inset 0 1px 1px rgb(255 255 255 / .8),
+    inset 3px 0 6px -3px rgb(80 210 255 / .75),
+    inset -3px 0 6px -3px rgb(255 90 150 / .75),
+    inset 0 -5px 10px -6px rgb(150 110 255 / .55);
+}
+@supports (anchor-name: --a) and (left: anchor(left)) {
+  .glass-lens {
+    position-anchor: --glass-current;
+    inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+    width: auto;
+    transition: inset .55s var(--glass-spring);
+  }
+}
+.glass-lens[data-js] {
+  inset: var(--lens-y, 5px) auto auto 0;
+  width: var(--lens-w, 80px);
+  height: var(--lens-h, 44px);
+  translate: var(--lens-x, 5px) 0;
+  transition: translate .55s var(--glass-spring), width .55s var(--glass-spring);
+}
+
+.glass-nav-tube    { width: max-content; max-width: 100%; }
+.glass-nav-capsule { width: max-content; max-width: calc(100% - 32px); position: sticky; top: 16px; z-index: 50; margin-inline: auto; }
+.glass-nav-header  { --glass-radius: 0px; position: sticky; top: 0; z-index: 50; gap: 4px; padding: 8px max(20px, env(safe-area-inset-left)); }
+.glass-nav-header::after { padding: 0 0 var(--glass-rim-width, 1.25px); }   /* light on the lower edge only */
+.glass-nav-header > .glass-brand { margin-inline-end: auto; font-weight: 700; }
+.glass-nav-tabbar  { --glass-radius: 30px; justify-content: space-between; }
+.glass-nav-tabbar > :is(a, button) { flex: 1; flex-direction: column; gap: 2px; min-height: 54px; padding: 0 .4em; border-radius: 25px; font-size: var(--glass-tab-size, .6875rem); }
+.glass-nav-tabbar > .glass-lens { border-radius: 25px; }
+
+/* ───────────── toggles: light fills the pill and falls on its neighbours ─────────────
+   <button class="glass glass-toggle" aria-pressed="true" style="--glass-glow:#ff2a2a">On Air</button> */
+.glass-toggle {
+  --glass-glow: #ff2a2a;
+  --_on: 0;
+  --glass-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: .8em;
+  min-height: 52px;
+  padding: 0 1.5em 0 1.2em;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: scale .45s var(--glass-spring), box-shadow .35s;
+}
+.glass-toggle::before {
+  transition: background-color .3s, box-shadow .35s;
+}
+.glass-toggle:is([aria-pressed="true"], [aria-checked="true"]) {
+  --glass-ink: #fff;
+  text-shadow: 0 1px 2px rgb(0 0 0 / .35);
+  box-shadow:
+    0 0 0 .5px color-mix(in srgb, var(--glass-glow) 70%, transparent),
+    0 0 18px color-mix(in srgb, var(--glass-glow) 62%, transparent),
+    0 10px 54px color-mix(in srgb, var(--glass-glow) 52%, transparent);
+}
+.glass-toggle:is([aria-pressed="true"], [aria-checked="true"])::before {
+  background:
+    radial-gradient(70% 110% at 50% 122%, color-mix(in srgb, var(--glass-glow) 60%, #fff) 0%, transparent 56%),
+    linear-gradient(180deg, color-mix(in srgb, var(--glass-glow) 50%, #000), color-mix(in srgb, var(--glass-glow) 74%, #000));
+  box-shadow:
+    inset 0 1.5px 1px rgb(255 255 255 / .55),
+    inset 0 0 16px color-mix(in srgb, var(--glass-glow) 55%, #fff),
+    inset 0 -8px 16px -6px color-mix(in srgb, var(--glass-glow) 40%, #fff);
+}
+.glass-plate { --glass-radius: 40px; display: inline-flex; gap: 14px; padding: 18px; }
+.glass-plate-tilt { transform: perspective(1400px) rotateX(48deg) rotateZ(-38deg); transform-style: flat; }
+
+/* switch */
+.glass-switch { appearance: none; position: relative; width: 60px; height: 34px; margin: 0; border-radius: 99px; cursor: pointer;
+  background: color-mix(in srgb, var(--glass-ink) 20%, transparent);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / .28), inset 0 0 0 1px rgb(255 255 255 / .18); transition: background-color .3s; }
+.glass-switch::before { content: ""; position: absolute; inset: 3px auto 3px 3px; width: 36px; border-radius: 99px;
+  background: linear-gradient(180deg, rgb(255 255 255 / .95), rgb(255 255 255 / .72));
+  box-shadow: 0 3px 8px rgb(0 0 0 / .3), inset 0 0 0 .5px #fff; transition: translate .45s var(--glass-spring); }
+.glass-switch:checked { background: var(--glass-accent); }
+.glass-switch:checked::before { translate: 18px 0; }
+
+/* ───────────────────────────── states ───────────────────────────── */
+@media (hover: hover) {
+  .glass:is(a, button, [role="button"]):not(:disabled):hover { --glass-rim: 1.5; scale: 1.02; }
+}
+.glass:is(a, button, [role="button"]):not(:disabled):active { scale: .97; }
+.glass:is(:disabled, [aria-disabled="true"]) { opacity: .5; cursor: not-allowed; }
+/* two-tone ring: visible on light and dark backdrops alike */
+.glass:focus-visible,
+.glass:has(> :is(input, textarea, select):focus-visible),
+.glass-nav > :focus-visible,
+.glass-menu > :focus-visible,
+.glass-switch:focus-visible,
+.glass-slider:focus-visible {
+  outline: 2.5px solid #fff;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px #0b0d12, 0 0 0 7px #0b0d12;
+}
+
+/* entrance: glass forms out of clear air instead of fading in */
+@keyframes glass-form { from { --glass-transparency: 100; opacity: 0; scale: .96; } }
+.glass-enter { animation: glass-form .6s var(--glass-ease) backwards; }
+
+/* ───────────── drawn by the WebGL engine: CSS steps aside ───────────── */
+.glass[data-glass-live]::before { background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.glass[data-glass-live]::after  { display: none; }
+.glass[data-glass-live]         { box-shadow: none; }
+.glass-text[data-glass-live]    { color: transparent; text-shadow: none; }
+
+/* ───────────── user preferences and fallbacks: glass is always optional ───────────── */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass { --_fill: max(.86, calc(1 - var(--_t))); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass { --_fill: .97; --_halo: 0; --_blur: 0px; }
+  .glass-text { color: var(--glass-ink); }
+}
+@media (prefers-contrast: more) {
+  .glass { --_fill: 1; --_halo: 0; --_blur: 0px; outline: 1.5px solid var(--glass-ink); outline-offset: -1.5px; }
+}
+@media (forced-colors: active) {
+  .glass { background: Canvas; color: CanvasText; border: 1px solid CanvasText; text-shadow: none; }
+  .glass::before, .glass::after { display: none; }
+  .glass-toggle:is([aria-pressed="true"], [aria-checked="true"]) { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass, .glass::before, .glass-lens, .glass-switch::before { transition: none !important; animation: none !important; }
+  .glass:is(a, button, [role="button"]):is(:hover, :active) { scale: none; }
+}
+@media print {
+  .glass { background: #fff; color: #000; box-shadow: none; border: 1px solid #999; text-shadow: none; }
+  .glass::before, .glass::after { display: none; }
+}

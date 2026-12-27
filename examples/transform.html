@@ -1,0 +1,59 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="../skills/glass-ui-design/assets/glass.css"><title>Before and after</title>
+<style>
+  :root { font: 500 15px/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+  * { box-sizing: border-box; margin: 0; }
+  #stage { position: relative; width: 1400px; height: 760px; overflow: hidden; }
+  .app { position: absolute; inset: 0; padding: 22px; display: grid; grid-template: 64px 1fr / 216px 1fr 316px; gap: 18px; isolation: isolate; }
+  .app canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2; }
+  .bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; padding: 0 12px 0 24px; border-radius: 32px; }
+  .bar b { font-size: 19px; letter-spacing: -.02em; margin-inline-end: auto; }
+  .bar a { padding: 10px 16px; border-radius: 99px; color: inherit; text-decoration: none; font-weight: 600; }
+  .side { border-radius: 26px; padding: 14px; display: grid; gap: 4px; align-content: start; }
+  .side a { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 14px; border-radius: 13px; color: inherit; text-decoration: none; font-weight: 600; }
+  .side i { width: 10px; height: 10px; border-radius: 50%; background: currentColor; opacity: .75; }
+  .main { display: grid; grid-template-rows: 1fr 188px; gap: 18px; }
+  .trip { border-radius: 30px; padding: 30px 34px; display: flex; flex-direction: column; justify-content: space-between; }
+  .trip h2 { font-size: 62px; line-height: 1; letter-spacing: -.04em; font-weight: 800; }
+  .trip p { font-size: 19px; margin-top: 8px; }
+  .facts { display: flex; gap: 42px; } .facts strong { display: block; font-size: 25px; letter-spacing: -.02em; }
+  .go { align-self: start; height: 50px; padding: 0 28px; border: 0; border-radius: 99px; font: inherit; font-weight: 700; }
+  .cells { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px; }
+  .cell { border-radius: 24px; padding: 20px 22px; display: flex; flex-direction: column; justify-content: space-between; }
+  .cell strong { font-size: 38px; letter-spacing: -.03em; line-height: 1; }
+  .list { border-radius: 26px; padding: 22px; display: grid; gap: 6px; align-content: start; }
+  .list h3 { font-size: 18px; margin-bottom: 8px; }
+  .list li { display: flex; justify-content: space-between; padding: 13px 0; list-style: none; font-weight: 600; border-top: 1px solid var(--line); }
+  .list ul { padding: 0; }
+
+  .solid { background: #eef0f4; color: #171a21; --line: #e3e6ec; }
+  .solid :is(.bar, .side, .trip, .cell, .list) { background: #fff; box-shadow: 0 1px 3px rgb(20 25 40 / .12); }
+  .solid :is([aria-current]) { background: #e9edf6; }
+  .solid .go { background: #2456e6; color: #fff; }
+
+  .clear { color-scheme: dark; color: #fff; --line: rgb(255 255 255 / .2); }
+  .clear [aria-current] { background: rgb(255 255 255 / .2); }
+  .clear .go { background: #fff; color: #171a21; }
+  .clearer { --glass-frost: 26; }
+  #after { clip-path: inset(0 0 0 var(--cut, 50%)); }
+  #line { position: absolute; top: 0; bottom: 0; left: var(--cut, 50%); width: 4px; margin-left: -2px; background: #fff; box-shadow: 0 0 18px rgb(0 0 0 / .45); }
+</style>
+<body><div id="stage"><div class="app solid" id="before"></div><div class="app clear" id="after"><canvas width="2800" height="1520"></canvas></div><div id="line"></div></div>
+<template id="ui">
+  <header class="bar" data-as="glass glass-60"><b>Wayfarer</b><a href="#" aria-current="page">Trips</a><a href="#">Explore</a><a href="#">Saved</a></header>
+  <nav class="side" data-as="glass glass-55" aria-label="Trips"><a href="#" aria-current="page"><i></i>Lisbon</a><a href="#"><i></i>Kyoto</a><a href="#"><i></i>Oaxaca</a><a href="#"><i></i>Tromsø</a></nav>
+  <main class="main"><section class="trip" data-as="glass glass-60 clearer"><div><h2>Lisbon</h2><p>Leaves in 12 days</p></div><div class="facts"><span><strong>4 nights</strong>Alfama</span><span><strong>TP 541</strong>Gate opens 09:20</span><span><strong>2 people</strong>Ana and Jun</span></div><button class="go">Open plan</button></section>
+    <div class="cells"><div class="cell" data-as="glass glass-65"><span>Weather</span><strong>24°</strong><span>Clear evenings</span></div><div class="cell" data-as="glass glass-65"><span>Budget left</span><strong>€640</strong><span>of €1,100</span></div><div class="cell" data-as="glass glass-65"><span>Packed</span><strong>9 / 14</strong><span>Adapter missing</span></div></div></main>
+  <aside class="list" data-as="glass glass-45"><h3>First day</h3><ul><li><span>Tram 28</span><span>10:30</span></li><li><span>Miradouro</span><span>11:15</span></li><li><span>Lunch, Graça</span><span>13:00</span></li><li><span>Tile museum</span><span>15:00</span></li><li><span>Ferry</span><span>18:10</span></li><li><span>Dinner, Cacilhas</span><span>19:30</span></li></ul></aside>
+</template>
+<script src="../skills/glass-ui-design/assets/glass.js"></script><script src="../skills/glass-ui-design/assets/backdrops.js"></script>
+<script>
+  const pick = (id) => document.getElementById(id), g = document.querySelector("#after canvas").getContext("2d");
+  for (const id of ["before", "after"]) pick(id).append(pick("ui").content.cloneNode(true));
+  // the whole conversion: add classes to the surfaces that float, change nothing else
+  pick("after").querySelectorAll("[data-as]").forEach((e) => { const r = getComputedStyle(e).borderRadius; e.className += " " + e.dataset.as; e.style.setProperty("--glass-radius", r); });
+  g.scale(2, 2); BACKDROPS.dusk(g, 1400, 760, 0);
+  GlassUI.auto(pick("after"), { params: { refraction: 80, bevel: 34 } });
+  window.duration = 6;
+  window.renderAt = (t) => pick("stage").style.setProperty("--cut", 50 + 42 * Math.sin((t / duration) * Math.PI * 2) + "%");
+  renderAt(+(new URLSearchParams(location.search).get("t") || 0));
+</script></body></html>

@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glass Studio</title>
+<link rel="stylesheet" href="glass.css">
+<style>
+  :root { color-scheme: dark; font: 14px/1.45 system-ui, sans-serif; --glass-accent: #ff7a45; }
+  * { box-sizing: border-box; margin: 0; }
+  body { height: 100dvh; overflow: hidden; background: #0b0c10; color: #fff; }
+  #view, #media { position: fixed; inset: 0; width: 100vw; height: 100dvh; }
+  #media { display: none; }
+  .label { position: fixed; pointer-events: none; font-weight: 600; text-align: center; transform: translate(-50%, -50%); white-space: nowrap; }
+  aside { position: fixed !important; inset: 16px 16px 16px auto; width: 344px; display: flex; flex-direction: column; overflow: hidden; }
+  aside > div { padding: 16px 18px; }
+  .scroll { flex: 1; overflow: auto; scrollbar-width: thin; padding-top: 0 !important; }
+  h1 { font-size: 17px; letter-spacing: -.01em; }
+  h2 { font-size: 13px; font-weight: 650; margin: 20px 0 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { min-height: 32px; padding: 0 12px; border: 0; border-radius: 99px; background: rgb(255 255 255 / .1); color: inherit; font: inherit; cursor: pointer; }
+  .chips button[aria-pressed="true"] { background: #fff; color: #0b0c10; }
+  .chips button:focus-visible, .field :focus-visible, select:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  .field { display: grid; grid-template-columns: 1fr 62px; gap: 0 10px; align-items: center; margin-top: 6px; }
+  .field label { color: rgb(255 255 255 / .84); }
+  .field input[type="number"] { width: 100%; background: none; border: 0; color: inherit; font: inherit; font-variant-numeric: tabular-nums; text-align: end; }
+  .field input[type="range"] { grid-column: 1 / -1; width: 100%; height: 22px; accent-color: var(--glass-accent); }
+  .field input[type="color"] { width: 100%; height: 26px; padding: 0; border: 0; background: none; }
+  #dial { height: 32px; }
+  .dial b { font-size: 34px; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+  .dial { display: flex; align-items: baseline; justify-content: space-between; }
+  #read { margin-top: 4px; color: rgb(255 255 255 / .84); }
+  pre { max-height: 200px; overflow: auto; margin-top: 8px; padding: 12px; border-radius: 12px; background: rgb(0 0 0 / .5); font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+  select { height: 34px; padding: 0 10px; border-radius: 10px; border: 0; background: rgb(255 255 255 / .12); color: inherit; font: inherit; }
+  select option { color: #000; }
+  .out { display: flex; gap: 6px; align-items: center; }
+  .out select { flex: 1; min-width: 0; }
+  @media (max-width: 760px) { aside { inset: 42dvh 8px 8px 8px; width: auto; } }
+</style>
+<body>
+<canvas id="view" aria-label="Live glass preview. Drag any shape."></canvas>
+<video id="media" loop muted playsinline></video>
+<span class="label" id="l0" style="font-size:17px"></span><span class="label" id="l1">Continue</span>
+<aside class="glass glass-panel glass-30" style="padding:0">
+  <div>
+    <h1>Glass Studio</h1>
+    <div class="dial" style="margin-top:10px"><label for="dial">Transparency</label><b id="big"></b></div>
+    <input id="dial" class="glass-slider" type="range" min="0" max="100">
+    <p id="read" role="status"></p>
+  </div>
+  <div class="scroll">
+    <h2 style="margin-top:0">Look</h2><div class="chips" id="looks"></div>
+    <h2>Backdrop</h2><div class="chips" id="backs"></div>
+    <div id="fields"></div>
+    <h2>Code</h2>
+    <div class="out"><select id="target" aria-label="Platform"></select><span class="chips"><button id="copy">Copy</button></span></div>
+    <pre id="code" tabindex="0"></pre>
+    <h2>File</h2>
+    <div class="chips"><button id="save">Save look</button><button id="download">Export JSON</button><button id="upload">Import JSON</button></div>
+    <input id="json" type="file" accept="application/json" hidden><input id="picture" type="file" accept="image/*,video/*" hidden>
+  </div>
+</aside>
+<script src="glass.js"></script><script src="glass-export.js"></script><script src="backdrops.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const GROUPS = {
+  Refraction: { refraction: [0, 300], bevel: [0, 200], ior: [1, 3, .01], dispersion: [0, 100], bendAxis: [0, 100], smoothing: [0, 100] },
+  Body: { frost: [0, 100], edgeFrost: [0, 100], tint: "color", saturation: [0, 200], mix: [0, 100], feather: [0, 50], merge: [0, 200] },
+  Light: { light: [0, 300], lightAngle: [-180, 180], lightColor: "color", lightWidth: [.5, 50, .1], lightSoftness: [0, 100], lightWrap: [0, 100], backLight: [0, 100], rim: [0, 100], rimWidth: [.5, 20, .1], glint: [0, 100], glintSize: [10, 200] },
+  Shadow: { shadow: [0, 100], shadowDistance: [0, 200], shadowSoftness: [0, 200], shadowColor: "color" },
+  Output: { quality: [1, 4] },
+};
+const NAMES = { ior: "Index of refraction", bendAxis: "Bend along edge", edgeFrost: "Edge frost", lightAngle: "Light angle", lightColor: "Light colour", lightWidth: "Light width", lightSoftness: "Light softness", lightWrap: "Light wrap", backLight: "Back light", rimWidth: "Rim width", glintSize: "Glint size", shadowDistance: "Shadow distance", shadowSoftness: "Shadow softness", shadowColor: "Shadow colour" };
+const store = { get: () => { try { return JSON.parse(localStorage.getItem("glass-looks") || "{}"); } catch { return {}; } }, set: (v) => { try { localStorage.setItem("glass-looks", JSON.stringify(v)); } catch {} } };
+let own = store.get(), look = "studio", back = "silk", media = null, P;
+const shapes = [{ x: .30, y: .34, width: 300, height: 300, radius: 72 }, { x: .26, y: .78, width: 240, height: 64, radius: 32 }, { x: .50, y: .70, width: 150, height: 150, radius: 75 }, { x: .56, y: .26, width: 130, height: 130, radius: 40 }];
+const art = document.createElement("canvas"), engine = new GlassUI.Renderer($("view"));
+let dirty = true, word = null;
+
+function choose(name) { look = name; P = GlassUI.resolve(own[name] || name); P.frost ??= GlassUI.material(P.transparency).frost; sync(); }
+function chips(box, names, current, pick) {
+  box.replaceChildren(...names.map((n) => { const b = document.createElement("button"); b.textContent = n; b.setAttribute("aria-pressed", String(n === current())); b.onclick = () => { pick(n); [...box.children].forEach((c) => c.setAttribute("aria-pressed", String(c.textContent === current()))); }; return b; }));
+}
+const drawLooks = () => chips($("looks"), [...Object.keys(GlassUI.LOOKS), ...Object.keys(own)], () => look, choose);
+drawLooks();
+chips($("backs"), [...Object.keys(BACKDROPS), "your file"], () => back, (n) => { if (n === "your file") return $("picture").click(); back = n; media = null; $("media").pause(); dirty = true; });
+
+for (const [group, fields] of Object.entries(GROUPS)) {
+  const h = document.createElement("h2");
+  h.textContent = group;
+  $("fields").append(h);
+  for (const [key, range] of Object.entries(fields)) {
+    const f = document.createElement("div"), label = NAMES[key] || key[0].toUpperCase() + key.slice(1);
+    f.className = "field";
+    f.innerHTML = range === "color" ? `<label for="p-${key}">${label}</label><input id="p-${key}" type="color">`
+      : `<label for="p-${key}">${label}</label><input id="n-${key}" type="number" aria-label="${label} value" min="${range[0]}" max="${range[1]}" step="${range[2] || 1}"><input id="p-${key}" type="range" min="${range[0]}" max="${range[1]}" step="${range[2] || 1}">`;
+    f.addEventListener("input", (e) => { P[key] = range === "color" ? e.target.value : +e.target.value; sync(); });
+    $("fields").append(f);
+  }
+}
+$("dial").oninput = (e) => { P.transparency = +e.target.value; P.frost = Math.round(GlassUI.material(P.transparency).frost); sync(); };
+$("target").append(...GlassExport.targets.map((t) => new Option(GlassExport.label(t), t)));
+$("target").onchange = sync;
+$("copy").onclick = async () => { await navigator.clipboard.writeText($("code").textContent); $("copy").textContent = "Copied"; setTimeout(() => ($("copy").textContent = "Copy"), 1200); };
+$("save").onclick = () => { const name = prompt("Name of this look"); if (!name) return; own[name] = { ...P }; store.set(own); look = name; drawLooks(); };
+$("download").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ name: look, params: P }, null, 2)], { type: "application/json" })); a.download = `${look}.glass.json`; a.click(); };
+$("upload").onclick = () => $("json").click();
+$("json").onchange = async (e) => { try { const d = JSON.parse(await e.target.files[0].text()); own[d.name || "imported"] = GlassUI.resolve(d.params || d); store.set(own); choose(d.name || "imported"); drawLooks(); } catch (err) { $("read").textContent = `That file could not be read: ${err.message}`; } };
+function open(file) {
+  const url = URL.createObjectURL(file);
+  back = "your file";
+  if (file.type.startsWith("video")) { media = $("media"); media.src = url; media.play(); }
+  else { media = new Image(); media.onload = () => (dirty = true); media.src = url; }
+  [...$("backs").children].forEach((c) => c.setAttribute("aria-pressed", String(c.textContent === back)));
+}
+$("picture").onchange = (e) => e.target.files[0] && open(e.target.files[0]);
+addEventListener("dragover", (e) => e.preventDefault());
+addEventListener("drop", (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && /^(image|video)/.test(f.type)) open(f); });
+
+const lin = (c) => (c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4), lum = (c) => .2126 * lin(c[0]) + .7152 * lin(c[1]) + .0722 * lin(c[2]);
+function sync() {
+  $("dial").value = P.transparency;
+  $("big").textContent = `${Math.round(P.transparency)}%`;
+  for (const fields of Object.values(GROUPS)) for (const [k, r] of Object.entries(fields)) { const v = r === "color" ? "#" + GlassUI.rgb(P[k]).map((c) => Math.round(c * 255).toString(16).padStart(2, "0")).join("") : Math.round(P[k] * 100) / 100; $("p-" + k).value = v; if (r !== "color") $("n-" + k).value = v; }
+  const t = GlassUI.rgb(P.tint), a = 1 - P.transparency / 100, ink = t[0] + t[1] + t[2] > 1.5 ? [.043, .051, .07] : [1, 1, 1];
+  const c = Math.min(...[0, 1].map((b) => { const l = lum(t.map((v) => v * a + b * (1 - a))), i = lum(ink); return (Math.max(l, i) + .05) / (Math.min(l, i) + .05); }));
+  $("read").textContent = c >= 4.5 ? `Text stays readable on any backdrop (${c.toFixed(1)}:1).` : `Text needs a known backdrop or a legible backing (worst case ${c.toFixed(1)}:1).`;
+  for (const l of [$("l0"), $("l1")]) l.style.color = `rgb(${ink.map((v) => v * 255)})`;
+  $("code").textContent = GlassExport.make($("target").value, { look: own[look] ? P : look, ...P });
+  dirty = true;
+}
+function room() { const narrow = innerWidth <= 760; return { w: narrow ? innerWidth : innerWidth - 376, h: narrow ? innerHeight * .42 : innerHeight }; }
+function frame() {
+  requestAnimationFrame(frame);
+  const video = media && media.tagName === "VIDEO" && !media.paused;
+  if (!dirty && !video) return;
+  dirty = false;
+  const W = innerWidth, H = innerHeight, { w, h } = room(), k = Math.min(1, w / 900, h / 760);
+  engine.resize(W, H);
+  if (media) engine.setBackground(media, { fit: "cover" });
+  else {
+    const d = engine.unit;
+    art.width = W * d; art.height = H * d;
+    const g = art.getContext("2d");
+    g.scale(d, d);
+    BACKDROPS[back](g, W, H, 0);
+    engine.setBackground(art, { fit: "fill" });
+  }
+  const boxes = shapes.map((s) => ({ x: s.x * w - s.width * k / 2 + w * .08, y: s.y * h - s.height * k / 2, width: s.width * k, height: s.height * k, radius: s.radius * k }));
+  shapes.boxes = boxes;
+  const size = 120 * k;
+  if (!word || word.k !== k) { word = GlassUI.maskText("Glass", { font: `800 ${size}px system-ui, sans-serif`, size }); word.k = k; }
+  word.box = { ...word.box, x: w * .60, y: h * .74 };
+  const layers = P.merge > 0 ? [{ shapes: boxes, params: P }] : boxes.map((b) => ({ shapes: [b], params: P }));
+  engine.render([...layers, { mask: word, params: { ...P, bevel: Math.max(P.bevel, 120), bendAxis: Math.min(P.bendAxis, 75) } }]);
+  [[$("l0"), boxes[0]], [$("l1"), boxes[1]]].forEach(([l, b]) => { l.style.left = `${b.x + b.width / 2}px`; l.style.top = `${b.y + b.height / 2}px`; });
+  $("l0").textContent = look;
+}
+let held = null;
+$("view").onpointerdown = (e) => { const i = shapes.boxes.findLastIndex((b) => e.clientX > b.x && e.clientX < b.x + b.width && e.clientY > b.y && e.clientY < b.y + b.height); if (i < 0) return; held = shapes[i]; e.target.setPointerCapture(e.pointerId); };
+$("view").onpointermove = (e) => { if (!held) return; const { w, h } = room(); held.x += e.movementX / w; held.y += e.movementY / h; dirty = true; };
+$("view").onpointerup = () => (held = null);
+addEventListener("resize", () => (dirty = true));
+GlassUI.auto(document.querySelector("aside"));
+choose("studio");
+frame();
+</script>
+</body>
+</html>

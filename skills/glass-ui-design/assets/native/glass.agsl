@@ -1,0 +1,45 @@
+// glass-ui-design · Android AGSL (API 33+) · MIT
+// val shader = RuntimeShader(source)
+// shader.setFloatUniform("size", w, h); shader.setFloatUniform("radius", r); …
+// Backdrop:   renderNode.setBackdropRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "backdrop")) where the OS supports it,
+//             or draw the content behind into a GraphicsLayer and apply the effect to that copy.
+// Chain RenderEffect.createBlurEffect() first for frost.
+uniform shader backdrop;
+uniform float2 size;
+uniform float radius;
+uniform float refraction;    // 0–3
+uniform float bevel;         // 0–2
+uniform float ior;           // 1–3
+uniform float dispersion;    // 0–1
+uniform float fill;          // 1 - transparency
+layout(color) uniform half4 tint;
+
+float sdf(float2 p) {
+    float2 q = abs(p - size * 0.5) - size * 0.5 + radius;
+    return min(max(q.x, q.y), 0.0) + length(max(q, float2(0.0))) - radius;
+}
+float lateral(float x) {
+    if (x >= 1.0) { return 0.0; }
+    float u = 1.0 - max(x, 0.004);
+    float s = pow(u, 1.6) * pow(1.0 - pow(u, 2.6), 1.0 / 2.6 - 1.0);
+    float si = s / sqrt(1.0 + s * s);
+    return tan(asin(si) - asin(si / ior));
+}
+half4 main(float2 p) {
+    float d = sdf(p);
+    if (d > 0.5) { return half4(0.0); }
+    float halfMin = min(size.x, size.y) * 0.5;
+    float zone = max(min(halfMin * bevel, halfMin * 0.999), 1.0);
+    float x = max(-d, 0.0) / zone;
+    float e = max(1.0, zone * 0.5 * smoothstep(0.0, 0.55, x));
+    float2 slope = float2(sdf(p + float2(e, 0.0)) - sdf(p - float2(e, 0.0)), sdf(p + float2(0.0, e)) - sdf(p - float2(0.0, e))) / (2.0 * e);
+    float2 shift = -slope * lateral(x) * halfMin * refraction;
+    float k = dispersion * 0.3;
+    half3 c = half3(backdrop.eval(p + shift * (1.0 - k)).r, backdrop.eval(p + shift).g, backdrop.eval(p + shift * (1.0 + k)).b);
+    c = mix(c, tint.rgb, half(fill));
+    float facing = dot(slope, normalize(float2(-0.5, -0.8)));
+    float rim = exp(-pow(max(-d, 0.0) / 2.0, 2.0)) * (0.25 + 0.75 * abs(facing));
+    c = half3(1.0) - (half3(1.0) - c) * half(1.0 - 0.6 * rim);
+    float a = clamp(0.5 - d, 0.0, 1.0);
+    return half4(c * half(a), half(a));
+}

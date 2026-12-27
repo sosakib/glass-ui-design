@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="../skills/glass-ui-design/assets/glass.css"><title>Icons and 3D bodies</title>
+<style>body{margin:0;background:#08090d}#grid{display:grid;width:1500px}canvas{width:100%;aspect-ratio:1;display:block}</style>
+<body><div id="grid"></div>
+<script src="../skills/glass-ui-design/assets/glass.js"></script><script src="../skills/glass-ui-design/assets/glass3d.js"></script><script src="../skills/glass-ui-design/assets/backdrops.js"></script>
+<script>
+  const q = new URLSearchParams(location.search), show = q.get("show") || "icons";
+  const marks = {
+    bolt: '<svg viewBox="0 0 100 100"><path d="M58 4 14 58h30l-8 38 50-58H54z"/></svg>',
+    petals: '<svg viewBox="0 0 100 100"><g transform="translate(50 50)">' + [45, 135, 225, 315].map((a) => '<path d="M0 0C-26-14-20-46 0-52 20-46 26-14 0 0Z" transform="rotate(' + a + ')"/>').join("") + "</g></svg>",
+    waves: '<svg viewBox="0 0 100 80"><g fill="none" stroke="#000" stroke-width="13" stroke-linecap="round"><path d="M8 16q21-20 42 0t42 0M8 40q21-20 42 0t42 0M8 64q21-20 42 0t42 0"/></g></svg>',
+    spark: '<svg viewBox="0 0 100 100"><path d="M50 0Q56 44 100 50 56 56 50 100 44 56 0 50 44 44 50 0Z"/></svg>',
+    orbit: '<svg viewBox="0 0 100 100"><path fill-rule="evenodd" d="M50 0a50 50 0 1 0 0 100A50 50 0 0 0 50 0Zm0 22a28 28 0 1 1 0 56 28 28 0 0 1 0-56Z"/></svg>',
+  };
+  window.ready = (async () => {
+    if (show === "icons") {
+      grid.style.gridTemplateColumns = "repeat(5, 1fr)";
+      const names = Object.keys(marks), garden = document.createElement("canvas"); garden.width = garden.height = 900; BACKDROPS.garden(garden.getContext("2d"), 900, 900, 0);
+      for (const row of ["light", "dark"]) for (const [i, look] of Object.keys(GlassUI.ICON_LOOKS).entries()) { const c = document.createElement("canvas"); grid.append(c); await GlassUI.icon(c, { logo: marks[names[(i + (row === "dark" ? 2 : 0)) % 5]], look, theme: row, size: 600, ground: null }); }
+    } else {
+      grid.style.gridTemplateColumns = "repeat(5, 1fr)";
+      const rows = [["calm", "silk"], ["liquid", "bokeh"], ["rainbow", "dusk"]];
+      for (const [mode, art] of rows) for (const shape of Glass3D.SHAPES) { const c = document.createElement("canvas"), b = document.createElement("canvas"); b.width = b.height = 900; BACKDROPS[art](b.getContext("2d"), 900, 900, 1); grid.append(c); new Glass3D(c, { shape, mode, background: b, quality: 2, dpr: 2, size: .74 }).render(1); }
+    }
+  })();
+</script></body></html>

@@ -1,0 +1,6 @@
+interface:
+  display_name: "Glass UI Design"
+  short_description: "Turn any UI into glass, from 0 to 100% transparent"
+  default_prompt: "Use $glass-ui-design to turn this interface into readable glass at 60% transparency."
+policy:
+  allow_implicit_invocation: true

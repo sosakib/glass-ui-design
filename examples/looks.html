@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Looks</title>
+<style>body{margin:0;background:#0b0c11;font:700 22px "Helvetica Neue",Helvetica,Arial,sans-serif;color:#fff}#g{width:1500px;display:grid;grid-template-columns:repeat(4,1fr);gap:14px;padding:14px;box-sizing:border-box}figure{margin:0;position:relative;border-radius:22px;overflow:hidden}canvas{display:block;width:100%}figcaption{padding:12px 18px 14px;background:#171922;display:flex;justify-content:space-between}span{font-weight:500;opacity:.8}</style>
+<body><div id="g"></div><script src="../skills/glass-ui-design/assets/glass.js"></script><script src="../skills/glass-ui-design/assets/backdrops.js"></script><script>
+const W = 360, H = 250, art = { studio: "silk", clear: "dusk", frosted: "garden", reading: "garden", crystal: "type", droplet: "garden", neon: "bokeh", merge: "silk" };
+for (const [name, back] of Object.entries(art)) {
+  const c = document.createElement("canvas"), b = document.createElement("canvas"), f = document.createElement("figure"), look = name === "merge" ? "droplet" : name, light = back === "garden"; b.width = W * 2; b.height = H * 2; const x = b.getContext("2d"); x.scale(2, 2); BACKDROPS[back](x, W, H, 1);
+  const params = { quality: 2, ...(light ? { tint: "#ffffff" } : {}), ...(name === "merge" ? { merge: 46 } : {}) }, r = new GlassUI.Renderer(c, { dpr: 2 }).resize(W, H).setBackground(b, { fit: "fill" });
+  const shapes = name === "merge" ? [{ x: 40, y: 85, width: 160, height: 80, radius: 40 }, { x: 208, y: 80, width: 90, height: 90, radius: 45 }] : [{ x: 34, y: 34, width: 182, height: 182, radius: 46, corner: 2.6 }];
+  r.render(name === "merge" ? [{ shapes, look, params }] : [{ shapes, look, params }, { shapes: [{ x: 238, y: 40, width: 88, height: 88, radius: 44 }], look, params }, { shapes: [{ x: 234, y: 156, width: 96, height: 48, radius: 24 }], look, params }]);
+  f.append(c); f.insertAdjacentHTML("beforeend", "<figcaption>" + name + "<span>" + (name === "merge" ? "shapes melt" : GlassUI.LOOKS[name].transparency + "%") + "</span></figcaption>"); g.append(f);
+}
+</script></body></html>

@@ -1,0 +1,8 @@
+{
+  "name": "glass-ui-design",
+  "description": "Glass interface design for coding agents.",
+  "owner": { "name": "sosakib" },
+  "plugins": [
+    { "name": "glass-ui-design", "source": "./", "description": "Turn any interface into glass, from solid to 100% transparent, on every platform." }
+  ]
+}

@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glass UI · component gallery</title>
+<link rel="stylesheet" href="../skills/glass-ui-design/assets/glass.css">
+<style>
+  :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; }
+  * { box-sizing: border-box; margin: 0; }
+  body { color: #fff; background: #0a0a14; }
+  .scene { position: relative; isolation: isolate; overflow: clip; padding: 56px max(24px, calc(50vw - 600px)); }
+  .scene > canvas.art { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2; }
+  .scene.light { color-scheme: light; color: #0b0d12; }
+  h2 { font-size: 28px; letter-spacing: -.02em; margin-bottom: 4px; }
+  .row { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; margin-top: 22px; }
+  .strip { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; margin-top: 22px; }
+  .strip .glass { height: 170px; padding: 18px; display: flex; flex-direction: column; justify-content: space-between; }
+  .strip b { font-size: 26px; letter-spacing: -.03em; }
+  .title { display: inline-block; padding: .3em 1em; }
+  .big { width: 300px; }
+  svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+</style>
+<body>
+<svg style="display:none"><defs>
+  <symbol id="home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9H3z"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></symbol>
+  <symbol id="heart" viewBox="0 0 24 24"><path d="M12 20S4 15 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11z"/></symbol>
+  <symbol id="user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z" fill="currentColor"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z" fill="currentColor"/></symbol>
+  <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+  <symbol id="focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></symbol>
+</defs></svg>
+
+<section class="scene" data-art="dusk">
+  <h2>One dial, 0 to 100</h2>
+  <div class="strip" id="strip"></div>
+</section>
+
+<section class="scene light" data-art="garden">
+  <h2 class="glass glass-reading glass-pill title">Looks</h2>
+  <div class="strip" id="looks" style="grid-template-columns:repeat(6,1fr)"></div>
+</section>
+
+<section class="scene" data-art="bokeh">
+  <h2>Navigation</h2>
+  <div class="row">
+    <nav class="glass glass-nav glass-nav-tube glass-studio" aria-label="Tube">
+      <a href="#a" aria-current="page">Home</a><a href="#b">Work</a><a href="#c">Shop</a><a href="#d">Contact</a>
+    </nav>
+    <nav class="glass glass-nav glass-nav-capsule glass-crystal" style="margin:0;position:relative;top:0" aria-label="Capsule">
+      <a href="#a">Overview</a><a href="#b" aria-current="page">Pricing</a><a href="#c">Docs</a>
+      <a href="#d" class="glass glass-btn glass-60">Sign in</a>
+    </nav>
+    <nav class="glass glass-nav glass-nav-tabbar glass-frosted" style="width:360px" aria-label="Tab bar">
+      <button><svg class="i"><use href="#home"/></svg>Home</button><button><svg class="i"><use href="#search"/></svg>Search</button>
+      <button aria-current="page"><svg class="i"><use href="#heart"/></svg>Saved</button><button><svg class="i"><use href="#user"/></svg>Profile</button>
+    </nav>
+  </div>
+  <nav class="glass glass-nav glass-nav-header glass-clear" style="margin-top:22px;position:relative" aria-label="Header">
+    <span class="glass-brand">Northlight</span><a href="#a">Product</a><a href="#b">Customers</a><a href="#c" aria-current="page">Changelog</a>
+  </nav>
+</section>
+
+<section class="scene" data-art="aurora">
+  <h2>Controls</h2>
+  <div class="row">
+    <button class="glass glass-btn glass-studio">Get started</button>
+    <button class="glass glass-btn glass-neon"><svg class="i"><use href="#play"/></svg>Watch demo</button>
+    <button class="glass glass-btn glass-tinted glass-45" style="--glass-accent:#2f6bff;--glass-ink:#fff">Save changes</button>
+    <button class="glass glass-btn glass-frosted" disabled>Disabled</button>
+    <button class="glass glass-icon-btn glass-droplet glass-circle" aria-label="Play"><svg class="i"><use href="#play"/></svg></button>
+    <button class="glass glass-icon-btn glass-crystal glass-circle" aria-label="Search"><svg class="i"><use href="#search"/></svg></button>
+    <label class="glass glass-input glass-frosted big"><svg class="i"><use href="#search"/></svg><input placeholder="Search projects" aria-label="Search projects"></label>
+    <span class="glass glass-badge glass-60">Beta</span>
+    <label>Sync <input type="checkbox" role="switch" class="glass-switch" checked aria-label="Sync"></label>
+    <input type="range" class="glass-slider" style="width:200px" aria-label="Volume">
+    <div class="glass glass-progress big" role="progressbar" aria-valuenow="64" aria-label="Upload"><span style="--value:64"></span></div>
+  </div>
+  <div class="row" style="align-items:start">
+    <div class="glass glass-menu glass-reading" role="menu"><button role="menuitem">Duplicate</button><button role="menuitem">Share</button><button role="menuitem">Archive</button></div>
+    <article class="glass glass-card glass-studio big"><h3>Clear card</h3><p class="glass-legible" style="margin-top:10px">This paragraph stays readable on any backdrop.</p></article>
+    <article class="glass glass-card glass-reading big"><h3>Nested glass</h3><p>Cards can hold more glass.</p><div class="row" style="margin-top:12px"><button class="glass glass-btn glass-80">Open</button><button class="glass glass-btn glass-30">Later</button></div></article>
+    <div class="glass glass-toast glass-frosted" role="status"><svg class="i"><use href="#heart"/></svg>Added to favourites</div>
+  </div>
+</section>
+
+<section class="scene" data-art="none" style="background:#1b1b20">
+  <h2>Toggles</h2>
+  <div class="row" style="min-height:330px;justify-content:space-around">
+    <div class="glass glass-plate glass-plate-tilt glass-80" style="flex-direction:column" data-glass-select="single">
+      <button class="glass glass-toggle glass-60"><svg class="i"><use href="#focus"/></svg>Deep work</button>
+      <button class="glass glass-toggle glass-60" aria-pressed="true"><svg class="i"><use href="#mic"/></svg>On air</button>
+      <button class="glass glass-toggle glass-60" style="--glass-glow:#7a4dff"><svg class="i"><use href="#moon"/></svg>Wind down</button>
+    </div>
+    <div class="glass glass-plate glass-pill glass-80">
+      <button class="glass glass-toggle glass-60" aria-pressed="true" style="--glass-glow:#ff8a1f">Focus</button>
+      <button class="glass glass-toggle glass-60" aria-pressed="false">Record</button>
+      <button class="glass glass-toggle glass-60" aria-pressed="true" style="--glass-glow:#18b15a">Eco</button>
+      <button class="glass glass-toggle glass-60" aria-pressed="true" style="--glass-glow:#1e9bff">Water</button>
+    </div>
+  </div>
+</section>
+
+<script src="../skills/glass-ui-design/assets/glass.js"></script>
+<script src="../skills/glass-ui-design/assets/backdrops.js"></script>
+<script>
+  [0, 20, 40, 60, 80, 100].forEach((n) => strip.insertAdjacentHTML("beforeend", `<div class="glass glass-${n}"><b>${n}%</b><span>${["Solid", "Dense", "Reading", "Frosted", "Light frost", "Clear"][n / 20]}</span></div>`));
+  Object.keys(GlassUI.LOOKS).filter((l) => l !== "neon").forEach((l) => looks.insertAdjacentHTML("beforeend", `<div class="glass glass-${l}"><b style="font-size:19px">${l}</b><span>${GlassUI.LOOKS[l].transparency}%</span></div>`));
+  document.querySelectorAll("[data-art]").forEach((s) => {
+    const paint = BACKDROPS[s.dataset.art];
+    if (!paint) return;
+    const c = Object.assign(document.createElement("canvas"), { className: "art" });
+    s.prepend(c);
+    const draw = () => { const k = Math.min(devicePixelRatio, 2); c.width = s.clientWidth * k; c.height = s.clientHeight * k; const g = c.getContext("2d"); g.scale(k, k); paint(g, s.clientWidth, s.clientHeight, 0); };
+    new ResizeObserver(draw).observe(s);
+    draw();
+  });
+  if (!location.search.includes("css")) window.glass = GlassUI.auto();
+</script>
+</body>
+</html>

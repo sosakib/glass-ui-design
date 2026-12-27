@@ -1,0 +1,59 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="../skills/glass-ui-design/assets/glass.css"><title>One material, every platform</title>
+<style>
+  :root { color-scheme: dark; font: 500 15px/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif; }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #0b0c11; }
+  #grid { width: 1500px; height: 980px; padding: 20px; display: grid; grid-template: 1fr 1fr / 1fr 330px 1fr; gap: 20px; }
+  .p { position: relative; isolation: isolate; border-radius: 30px; overflow: hidden; }
+  .p > canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2; }
+  .p > .glass { position: absolute; }
+  .phone { grid-row: 1 / 3; grid-column: 2; border-radius: 52px; border: 9px solid #000; }
+  .win { inset: 40px 44px; --glass-radius: 22px; display: grid; grid-template-columns: 172px 1fr; overflow: hidden; }
+  .win aside { padding: 54px 14px 14px; border-inline-end: 1px solid rgb(255 255 255 / .14); display: grid; gap: 4px; align-content: start; }
+  .win aside span { padding: 9px 12px; border-radius: 10px; font-weight: 600; } .win aside span:first-child { background: rgb(255 255 255 / .17); }
+  .win section { padding: 26px; background: rgb(12 14 20 / .62); }
+  .dots { position: absolute; left: 18px; top: 18px; display: flex; gap: 8px; } .dots i { width: 13px; height: 13px; border-radius: 50%; background: #ff5f57; } .dots i:nth-child(2) { background: #febc2e; } .dots i:nth-child(3) { background: #28c840; }
+  h3 { font-size: 25px; letter-spacing: -.02em; } p { margin-top: 6px; }
+  .rows { margin-top: 18px; display: grid; gap: 9px; } .rows div { height: 42px; border-radius: 11px; background: rgb(255 255 255 / .09); display: flex; align-items: center; justify-content: space-between; padding: 0 14px; font-weight: 600; }
+  svg { width: 24px; height: 24px; fill: currentColor; }
+</style>
+<body><div id="grid">
+  <div class="p" data-art="aurora"><div class="glass win glass-60"><div class="dots"><i></i><i></i><i></i></div><aside><span>Inbox</span><span>Drafts</span><span>Sent</span><span>Archive</span></aside><section><h3>Inbox</h3><p>Three to answer today</p><div class="rows"><div><span>Mira Okafor</span><span>09:41</span></div><div><span>Studio invoice</span><span>08:15</span></div><div><span>Tomás Reyes</span><span>Mon</span></div></div></section></div></div>
+  <div class="p phone" data-art="silk">
+    <div class="glass glass-card" style="left:16px;right:16px;top:64px;--glass-transparency:50;--glass-radius:30px"><h3>Tidal Hours</h3><p>Nora Lindqvist</p><div class="glass glass-progress" style="margin-top:18px;--glass-accent:#fff"><span style="--value:38"></span></div></div>
+    <button class="glass glass-icon-btn glass-circle glass-clear" style="left:32px;top:480px;width:60px;height:60px" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M18 6v12l-8-6zM7 6h2v12H7z"/></svg></button>
+    <button class="glass glass-icon-btn glass-circle glass-droplet" style="left:110px;top:464px;width:92px;height:92px" aria-label="Pause"><svg viewBox="0 0 24 24" style="width:36px;height:36px"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+    <button class="glass glass-icon-btn glass-circle glass-clear" style="left:220px;top:480px;width:60px;height:60px" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M6 6v12l8-6zM15 6h2v12h-2z"/></svg></button>
+    <nav class="glass glass-nav glass-nav-tabbar" style="left:14px;right:14px;bottom:20px;--glass-transparency:45;--glass-tab-size:14px" aria-label="Tabs"><button aria-current="page">Listen</button><button>Browse</button><button>Library</button></nav>
+  </div>
+  <div class="p" data-art="game">
+    <div class="glass glass-panel" style="left:22px;top:22px;width:210px;--glass-transparency:42;--glass-radius:18px"><b style="font-size:21px">Lap 2 / 3</b><p>1:04.28</p></div>
+    <div class="glass glass-circle" style="right:22px;top:22px;width:132px;--glass-transparency:55;display:grid;place-items:center"><svg viewBox="0 0 100 100" style="width:92px;height:92px;fill:none;stroke:#fff;stroke-width:6;stroke-linejoin:round"><path d="M22 72C8 44 34 14 56 24s36 14 24 38-42 32-58 10z"/><circle cx="56" cy="24" r="6" fill="#ff7a45" stroke="none"/></svg></div>
+    <div class="glass glass-pill" style="left:50%;bottom:24px;width:320px;height:78px;margin-left:-160px;--glass-transparency:40;display:flex;align-items:center;justify-content:space-between;padding:0 30px"><b style="font-size:40px;letter-spacing:-.04em">214</b><span>km/h</span><b style="font-size:24px">Gear 5</b></div>
+  </div>
+  <div class="p" data-art="dusk">
+    <div style="position:absolute;left:38px;top:34px;font-size:40px;font-weight:800;letter-spacing:-.035em;line-height:1.05">Visitors doubled<br>after the ferry opened</div>
+    <div class="glass glass-panel" style="left:38px;bottom:36px;width:236px;--glass-transparency:36"><b style="font-size:46px;letter-spacing:-.04em;line-height:1">18,400</b><p>visitors in August</p></div>
+    <div class="glass glass-panel" style="left:290px;right:38px;bottom:36px;--glass-transparency:36"><b style="font-size:46px;letter-spacing:-.04em;line-height:1">2.1×</b><p>over last year</p></div>
+  </div>
+  <div class="p" data-art="paper" style="color-scheme:light;color:#0b0d12">
+    <div class="glass glass-menu glass-reading" style="left:36px;top:36px"><button>Duplicate</button><button>Share</button><button>Archive</button></div>
+    <label class="glass glass-input glass-frosted" style="left:270px;right:36px;top:36px"><svg viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg><input placeholder="Search recipes" aria-label="Search recipes"></label>
+    <button class="glass glass-btn glass-studio" style="left:270px;top:110px">Add to list</button><button class="glass glass-btn glass-tinted" style="left:414px;top:110px;--glass-accent:#1d4ed8;--glass-ink:#fff;--glass-transparency:14">Cook now</button>
+    <nav class="glass glass-nav glass-nav-tube glass-frosted" style="left:36px;right:36px;bottom:36px;justify-content:space-between" aria-label="Meals"><button>Breakfast</button><button aria-current="page">Lunch</button><button>Dinner</button><button>Snacks</button></nav>
+  </div>
+</div>
+<script src="../skills/glass-ui-design/assets/glass.js"></script><script src="../skills/glass-ui-design/assets/backdrops.js"></script>
+<script>
+  BACKDROPS.game = (g, w, h) => {
+    const sky = g.createLinearGradient(0, 0, 0, h * .55); sky.addColorStop(0, "#0d1b46"); sky.addColorStop(1, "#ff8f5a"); g.fillStyle = sky; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#241a4d"; g.beginPath(); g.moveTo(0, h * .55); [[.1, .4], [.22, .5], [.36, .34], [.5, .48], [.66, .37], [.8, .5], [.92, .41], [1, .5]].forEach(([x, y]) => g.lineTo(w * x, h * y)); g.lineTo(w, h * .55); g.fill();
+    const land = g.createLinearGradient(0, h * .55, 0, h); land.addColorStop(0, "#2f7d5b"); land.addColorStop(1, "#0f3d33"); g.fillStyle = land; g.fillRect(0, h * .55, w, h);
+    const road = (a, b, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(w * (.5 - a * .02), h * .55); g.lineTo(w * (.5 + b * .02), h * .55); g.lineTo(w * (.5 + b * .62), h); g.lineTo(w * (.5 - a * .62), h); g.fill(); };
+    road(1.1, 1.1, "#f4f1ea"); road(1, 1, "#30333f");
+    g.fillStyle = "#ffd166"; for (let i = 0; i < 9; i++) { const a = Math.pow(i / 9, 2.2), b = Math.pow((i + .45) / 9, 2.2), y = (v) => h * (.55 + .45 * v), s = (v) => 1 + 11 * v; g.beginPath(); g.moveTo(w / 2 - s(a), y(a)); g.lineTo(w / 2 + s(a), y(a)); g.lineTo(w / 2 + s(b), y(b)); g.lineTo(w / 2 - s(b), y(b)); g.fill(); }
+    [[.16, .62, .5], [.05, .74, 1], [.84, .62, .5], [.95, .76, 1.1], [.26, .58, .28], [.75, .58, .28]].forEach(([x, y, s]) => { g.fillStyle = "#0c2f2a"; g.beginPath(); g.moveTo(w * x, h * (y - .3 * s)); g.lineTo(w * x + 46 * s, h * y); g.lineTo(w * x - 46 * s, h * y); g.fill(); });
+  };
+  document.querySelectorAll("[data-art]").forEach((p) => { const c = document.createElement("canvas"), w = p.clientWidth, h = p.clientHeight; c.width = w * 2; c.height = h * 2; const g = c.getContext("2d"); g.scale(2, 2); BACKDROPS[p.dataset.art](g, w, h, 1); p.prepend(c); });
+  GlassUI.auto();
+</script></body></html>
